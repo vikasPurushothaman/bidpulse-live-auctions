@@ -43,6 +43,8 @@ export type Bid = {
   createdAt: string;
 };
 
+export type AuctioneerLine = { id: string; auctionId: string; text: string; source: 'ai' | 'ready'; at: number };
+
 export const money = (cents: number) =>
   (cents / 100).toLocaleString('en-US', {
     style: 'currency',
@@ -91,6 +93,14 @@ export function useAuction(id: string) {
   const [data, setData] = useState<{ auction: Auction; bids: Bid[] } | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [lines, setLines] = useState<AuctioneerLine[]>([]);
+
+  const addLines = useCallback((more: AuctioneerLine[]) => {
+    setLines((old) => {
+      const known = new Set(old.map((l) => l.id));
+      return [...old, ...more.filter((l) => !known.has(l.id))].sort((a, b) => b.at - a.at).slice(0, 20);
+    });
+  }, []);
 
   const load = useCallback(() => {
     api<{ auction: Auction; bids: Bid[] }>(`/auctions/${id}`)
@@ -100,7 +110,9 @@ export function useAuction(id: string) {
         setData((old) => (old && old.auction.version > fresh.auction.version ? old : fresh));
       })
       .catch((err: Error) => setError(err.message));
-  }, [id]);
+    // Only decoration: if this fails, the auction still works.
+    api<{ lines: AuctioneerLine[] }>(`/auctions/${id}/auctioneer`).then((r) => addLines(r.lines)).catch(() => {});
+  }, [id, addLines]);
 
   const version = useRef(0);
   version.current = data?.auction.version ?? 0;
@@ -125,12 +137,15 @@ export function useAuction(id: string) {
       setNotice('An admin cancelled a bid. The price was worked out again.');
       setData((old) => old && { ...old, bids: old.bids.filter((b) => !msg.bidIds.includes(b.id)) });
     },
+    'auctioneer:message': (line: AuctioneerLine) => {
+      if (line.auctionId === id) addLines([line]);
+    },
     'auction:extended': (msg: { auctionId: string }) => {
       if (msg.auctionId === id) setNotice('Late bid: the auction was extended.');
     },
   });
 
-  return { ...data, error, notice, reload: load };
+  return { ...data, error, notice, lines, reload: load };
 }
 
 export function useAuctionList(query: string) {

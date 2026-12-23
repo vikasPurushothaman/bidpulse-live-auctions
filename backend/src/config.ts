@@ -21,6 +21,10 @@ const schema = z.object({
   GROQ_MODEL: z.string().default('qwen/qwen3.8-27b'),
   OLLAMA_URL: z.url().default('http://host.docker.internal:11434'),
   OLLAMA_MODEL: z.string().default('gemma3'),
+  // The auctioneer speaks about bids at most once per GAP in each room. After the timeout it uses a ready-made line.
+  AUCTIONEER_GAP_SECONDS: z.coerce.number().positive().default(4),
+  AUCTIONEER_AI_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
+  AUCTIONEER_AI_PER_MINUTE: z.coerce.number().int().nonnegative().default(10),
   UPLOAD_DIR: z.string().default('uploads'),
 
   // Bid steps in dollars, "price from:step".

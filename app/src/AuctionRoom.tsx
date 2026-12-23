@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, ApiError } from './api';
-import { money, toCents, useAuction, type Auction, type Bid } from './auctions';
+import { money, toCents, useAuction, type Auction, type AuctioneerLine, type Bid } from './auctions';
 import { useAuth } from './auth';
 import { useConnection } from './socket';
 import { Countdown, DebugPanel, StatusBadge } from './ui';
@@ -13,7 +13,7 @@ export function AuctionRoom() {
 }
 
 function Room({ id }: { id: string }) {
-  const { auction, bids, error, notice, reload } = useAuction(id);
+  const { auction, bids, error, notice, lines, reload } = useAuction(id);
   const { user } = useAuth();
   const { connected } = useConnection();
 
@@ -59,10 +59,29 @@ function Room({ id }: { id: string }) {
             <BidPanel auction={auction} hasBid={bids.some((b) => b.bidderId === user!.id)} userId={user!.id} onChange={reload} />
           )}
         </section>
-        <History bids={bids} total={auction.bidCount} userId={user!.id} />
+        <div className="side">
+          <Auctioneer lines={lines} />
+          <History bids={bids} total={auction.bidCount} userId={user!.id} />
+        </div>
       </div>
       <DebugPanel endsAt={auction.endsAt} />
     </>
+  );
+}
+
+function Auctioneer({ lines }: { lines: AuctioneerLine[] }) {
+  return (
+    <section className="card auctioneer">
+      <h2>Auctioneer</h2>
+      {lines.length === 0 && <p className="muted">Waiting for the first bid.</p>}
+      <ol aria-live="polite">
+        {lines.slice(0, 5).map((line) => (
+          <li key={line.id}>
+            {line.text} {line.source === 'ai' && <span className="badge" title="Written by AI. Price and names were checked by code.">AI</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

@@ -2,6 +2,7 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { z } from 'zod';
+import type { AuctioneerMessage } from './auctioneer/auctioneer.js';
 import { verifyToken } from './auth.js';
 import { serverNow } from './clock.js';
 import { config } from './config.js';
@@ -82,10 +83,12 @@ export async function createRealtime(server: HttpServer) {
     io.to([room(auction.id), LOBBY]).emit('price:update', auction);
   }
 
+  const announce = (message: AuctioneerMessage) => void io.to(room(message.auctionId)).emit('auctioneer:message', message);
+
   async function close(): Promise<void> {
     await io.close(); // also closes the HTTP server
     await Promise.allSettled([pub.close(), sub.close()]);
   }
 
-  return { broadcast, close };
+  return { broadcast, announce, close };
 }

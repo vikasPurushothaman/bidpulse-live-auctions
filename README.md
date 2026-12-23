@@ -1,7 +1,7 @@
 # BidPulse: AI-powered live auction house
 
 Sellers list items, bidders compete live, and AI helps with listings, commentary and fraud checks.
-**Status:** Phase 4 (live bidding, load test and AI listing assistant). The AI auctioneer and fraud checks arrive in later phases.
+**Status:** Phase 5 (live bidding, load test, AI listing assistant and AI auctioneer). Fraud checks arrive in the next phase.
 
 ## Start
 
@@ -18,7 +18,7 @@ If port 80 is busy, copy `.env.example` to `.env` and change `HTTP_PORT`.
 
 ## AI key (optional)
 
-Without a key, the listing assistant returns a fixed example draft and says so. For real drafts from photos:
+Without a key, the listing assistant returns a fixed example draft and says so, and the auctioneer uses ready-made lines. For real AI:
 
 1. Get a free key at https://aistudio.google.com/apikey
 2. Copy `.env.example` to `.env`, and put the key after `GEMINI_API_KEY=`
@@ -64,6 +64,18 @@ Change the steps and late-bid settings in `.env` (see `.env.example`).
 5. Code calculates the middle price, the range and a start at 60% of the middle price. It warns when prices are far apart, and suggests nothing with fewer than 3 matches.
 6. The seller can change everything before publishing.
 
+## AI auctioneer
+
+A live commentator in the auction room: new bids, extra time, "Going once" (15 seconds left), "Going twice" (7 seconds left), and sold or not sold.
+
+1. It only hears about changes that the database has already saved.
+2. A short lock in Redis decides which server speaks, so no line appears twice.
+3. The AI gets the item, the price and the leader, and writes one line.
+4. Code checks every number, name and claim in that line. A wrong or slow line (over 3 seconds) is replaced by a ready-made one.
+5. Lines written by AI have an "AI" label.
+
+It speaks about bids at most every 4 seconds per auction, and uses at most 10 AI lines a minute in total, to stay inside free limits. Change this in `.env`.
+
 ## API
 
 Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Money is in whole cents.
@@ -75,6 +87,7 @@ Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Mo
 | `PUT /api/auctions/:id` | seller | Change an auction before it starts |
 | `GET /api/auctions/:id` | all | Price, leader, next lowest bid, end time and bids |
 | `GET /api/auctions/:id/bids` | all | Bid history, newest first |
+| `GET /api/auctions/:id/auctioneer` | all | The latest auctioneer lines |
 | `POST /api/auctions/:id/bids` | bidder | Bid: `{ "bidId": "<uuid>", "amount": 15000 }`. Send the same `bidId` when retrying |
 | `PUT /api/auctions/:id/max-bid` | bidder | Set or raise a max bid: `{ "amount": 50000 }` |
 | `POST /api/photos` | seller | Upload one photo (JPEG, PNG or WebP, up to 5 MB) as the request body |
@@ -93,6 +106,7 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 | `bid:accepted` | New bids were saved, including automatic ones |
 | `bid:cancelled` | An admin cancelled bids |
 | `auction:extended` | A late bid moved the end time |
+| `auctioneer:message` | The auctioneer said something. `source` is `ai` or `ready` |
 | `auction:closed` | The auction ended, with the result |
 
 ## See it work
@@ -111,6 +125,11 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 2. Choose photos of one item and press "Write the listing with AI".
 3. Check the text, compare the similar sold items, and press "Start at ..." to use the suggested price.
 4. Publish. Bidders see the photos in the list and in the auction.
+
+**The auctioneer**
+1. Log in as Seller and publish an auction with a length of 1 minute.
+2. Run a few slow bots: `docker compose run --rm tools npm run -s bots -- --bots 4 --max 300-900 --interval 4000-7000 --snipe 0`
+3. Watch the "Auctioneer" box. With an AI key, some lines have an "AI" label.
 
 **A short auction:** log in as Seller, press "New auction", leave the start time empty and set the length to 1 minute.
 
