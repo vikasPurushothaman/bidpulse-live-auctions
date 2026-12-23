@@ -20,7 +20,7 @@ function percentile(sorted: number[], p: number): number {
 }
 
 async function createAuction(duration: number, overtime: number): Promise<string> {
-  const seller = await pool.query(`SELECT id FROM users WHERE role = 'seller' AND status = 'active' ORDER BY created_at, email LIMIT 1`);
+  const seller = await pool.query(`SELECT id FROM users WHERE role = 'seller' AND status = 'active' AND email NOT LIKE '%@fraud-test.local' ORDER BY created_at, email LIMIT 1`);
   const { data, status } = await callApi(signToken({ id: seller.rows[0].id, role: 'seller' }), 'POST', '/auctions', {
     title: `Load test ${new Date().toISOString().slice(0, 19)}`,
     category: 'Other',

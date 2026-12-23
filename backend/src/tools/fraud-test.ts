@@ -9,6 +9,7 @@ import { pool } from '../db.js';
 import { AppError } from '../errors.js';
 import { checkAuction } from '../fraud/detector.js';
 import { saveDevice } from '../fraud/devices.js';
+import { giveMockCards } from '../payments/cards.js';
 import { ALERT_SCORE } from '../fraud/signals.js';
 import { readArgs, toNumber } from './args.js';
 
@@ -46,6 +47,8 @@ async function removeOldRun(): Promise<void> {
   await pool.query(`
     BEGIN;
     DELETE FROM fraud_alerts WHERE auction_id IN ${auctions};
+    DELETE FROM notifications WHERE auction_id IN ${auctions} OR user_id IN ${users};
+    DELETE FROM payments WHERE auction_id IN ${auctions};
     DELETE FROM max_bids WHERE auction_id IN ${auctions};
     DELETE FROM bids WHERE auction_id IN ${auctions};
     CREATE TEMP TABLE old_items ON COMMIT DROP AS SELECT id FROM items WHERE seller_id IN ${users};
@@ -61,6 +64,7 @@ async function addUser(role: 'seller' | 'bidder', name: string): Promise<string>
     `INSERT INTO users (email, name, role, password_hash, created_at) VALUES ($1, $2, $3, 'no-login', now() - interval '400 days') RETURNING id`,
     [`${randomUUID()}${DOMAIN}`, name, role],
   );
+  await giveMockCards(pool, [rows[0].id]);
   return rows[0].id;
 }
 const share = async (kind: 'device' | 'network', ids: string[]) => {

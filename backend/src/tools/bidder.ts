@@ -3,6 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import type { LiveAuction } from '../auction-view.js';
 import { signToken } from '../auth.js';
 import { pool } from '../db.js';
+import { giveMockCards } from '../payments/cards.js';
 import { sleep } from './args.js';
 
 export const API_URL = process.env.API_URL ?? 'http://nginx';
@@ -26,6 +27,7 @@ export async function botAccounts(count: number): Promise<{ id: string; name: st
      ON CONFLICT (email) DO UPDATE SET name = excluded.name, status = 'active' RETURNING id, name`,
     [count],
   );
+  await giveMockCards(pool, rows.map((r) => r.id));
   return rows;
 }
 
