@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { AppError } from './errors.js';
+import { rememberDevice } from './fraud/devices.js';
 
 const roleSchema = z.enum(['seller', 'bidder', 'admin']);
 export type Role = z.infer<typeof roleSchema>;
@@ -70,6 +71,7 @@ authRouter.post('/login', async (req, res) => {
     throw new AppError(401, 'bad_credentials', 'Wrong email or password');
   }
   const { password_hash: _hidden, ...user } = row;
+  await rememberDevice(user.id, req);
   res.json({ token: signToken(user), user });
 });
 
@@ -79,5 +81,6 @@ authRouter.get('/me', requireAuth, async (req, res) => {
     [req.user!.id],
   );
   if (!rows[0]) throw new AppError(401, 'unauthorized', 'Please log in again');
+  await rememberDevice(req.user!.id, req);
   res.json({ user: rows[0] });
 });
