@@ -18,7 +18,7 @@ Get the whole system running before adding features.
 [Pull request 1](https://github.com/vikasPurushothaman/bidpulse-live-auctions/pull/1)
 
 ## Phase 1: Bid engine
-The most important part, so it came first and has the most careful tests.
+The most important part, so it came right after the foundation.
 - Price steps, secret max bids, reserve price, and extra time for late bids
 - A row lock per auction, so two bids can never both win
 - Closing an auction exactly once, and cancelling a bid with the price worked out again
