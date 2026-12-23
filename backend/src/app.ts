@@ -8,6 +8,7 @@ import { pool } from './db.js';
 import { errorHandler, notFound } from './errors.js';
 import { listingRouter, photosRouter } from './listing/routes.js';
 import { logger } from './logger.js';
+import { paymentsRouter } from './payments/routes.js';
 import { redis } from './redis.js';
 
 const isUp = (check: Promise<unknown>) =>
@@ -39,6 +40,7 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api/auctions', auctionsRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/payments', paymentsRouter);
   app.use('/api/photos', photosRouter);
   app.use('/api/listing', listingRouter);
 

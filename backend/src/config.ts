@@ -27,6 +27,16 @@ const schema = z.object({
   AUCTIONEER_AI_PER_MINUTE: z.coerce.number().int().nonnegative().default(10),
   // Auctions with new bids are checked for fraud in the background, at most this often.
   FRAUD_CHECK_SECONDS: z.coerce.number().positive().default(5),
+  // Payments. Only Stripe TEST keys are accepted, so real money can never move. Without keys: pretend cards.
+  STRIPE_SECRET_KEY: z.string().trim().regex(/^$|^(sk|rk)_test_/, 'must be a Stripe TEST key (sk_test_...)').default(''),
+  STRIPE_PUBLISHABLE_KEY: z.string().trim().regex(/^$|^pk_test_/, 'must be a Stripe TEST key (pk_test_...)').default(''),
+  REQUIRE_CARD: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(100).default(10),
+  OFFER_MINUTES: z.coerce.number().positive().default(60), // how long the next bidder may think
+  APP_URL: z.url().default('http://localhost'), // for links in emails
+  SMTP_URL: z.string().default('smtp://mailpit:1025'),
+  MAIL_FROM: z.string().default('BidPulse <auctions@bidpulse.local>'),
+
   UPLOAD_DIR: z.string().default('uploads'),
 
   // Bid steps in dollars, "price from:step".

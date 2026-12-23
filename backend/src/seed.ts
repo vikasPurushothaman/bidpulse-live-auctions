@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import type { Pool } from 'pg';
+import { giveMockCards } from './payments/cards.js';
 
 // Public demo password, also used by the one-click login buttons in the web app.
 export const DEMO_PASSWORD = 'demo1234';
@@ -42,6 +43,8 @@ export async function seed(pool: Pool): Promise<boolean> {
       );
       ids.set(email, rows[0].id);
     }
+    // Chen has no card yet, to show that bidding needs one.
+    await giveMockCards(client, [ids.get('bidder@demo.com')!, ids.get('bidder2@demo.com')!]);
     for (const a of auctions) {
       const item = await client.query(
         `INSERT INTO items (seller_id, title, description, category, condition)
