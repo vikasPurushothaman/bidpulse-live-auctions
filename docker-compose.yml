@@ -75,9 +75,10 @@ services:
     image: nginx:1.28-alpine
     ports: ["${HTTP_PORT:-80}:80"]
     volumes: ["./nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    # nginx looks up the API addresses once at start, so restart it when Compose recreates an API.
     depends_on:
-      api1: { condition: service_healthy }
-      api2: { condition: service_healthy }
+      api1: { condition: service_healthy, restart: true }
+      api2: { condition: service_healthy, restart: true }
       app: { condition: service_started }
     restart: unless-stopped
 

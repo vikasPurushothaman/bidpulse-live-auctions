@@ -27,3 +27,8 @@
 ## Bid order from an increasing id
 - **Options:** sort by timestamp, or by a database-generated id.
 - **Choice:** the id. Two bids can share a timestamp, but never an id.
+
+## Failover in nginx
+- **Options:** live DNS lookup of the API containers, or a fixed list read when nginx starts.
+- **Choice:** a fixed list with a 1-second connect timeout. In our tests, live lookup rebuilt the list in the middle of a retry, so some logins failed when a server stopped.
+- **Trade-off:** nginx must restart if an API container gets a new address. Compose is set to do that.
