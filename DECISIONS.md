@@ -60,3 +60,26 @@
 - **Options:** go back to the last valid bid, or work everything out again.
 - **Choice:** work it out again from manual bids and max bids. Otherwise the price would stay at a level that a fake bid pushed it to.
 - **Trade-off:** only possible while the auction is live. Extensions are not undone.
+
+## Live updates: Socket.IO with a Redis adapter
+- **Options:** asking the server every second, plain websockets, or Socket.IO with Redis.
+- **Choice:** Socket.IO. It gives rooms and reconnecting, and its Redis adapter passes messages between the two servers.
+- **Websocket only:** the fallback mode needs every request to reach the same server. One open connection does not, so nginx needs no sticky sessions.
+- **Trade-off:** networks that block websockets get no live updates, but screens still reload every 15 seconds.
+
+## Save first, announce second
+- **Choice:** a live message is sent only after the database has saved the change, so nobody sees a bid that did not happen.
+- **Trade-off:** if a server dies right after saving, the message is lost. If Redis is down, messages do not reach the other server. Bids are not affected, and the 15-second reload repairs the screen.
+
+## Version numbers on live messages
+- **Problem:** messages from two servers can arrive in the wrong order, and an old price could replace a new one.
+- **Choice:** each public change raises the auction's version. Screens ignore older versions and reload when they notice a gap.
+- **Secret max bids:** raising your own max bid sends no message at all, because even an empty update would tell others something happened.
+
+## One clock for everyone
+- **Options:** trust the device clock, send "seconds left" every second, or work out how wrong each device is.
+- **Choice:** the last one. The browser asks for the server time several times and trusts the fastest reply. Each API server does the same with the database clock, which decides when an auction ends.
+- **Trade-off:** the countdown can be wrong by up to half of the fastest round trip. The countdown is only for display; the database decides if a bid is on time.
+
+## Bids over HTTP, not the socket
+- **Choice:** HTTP gives each bid a clear answer. The browser retries a failed request with the same `bidId`, so it counts once.

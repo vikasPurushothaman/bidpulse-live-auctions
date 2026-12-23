@@ -1,8 +1,10 @@
 import type { PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
+import { getBidsByIds, getLive } from '../auction-view.js';
 import { config } from '../config.js';
 import { inTransaction } from '../db.js';
 import { AppError } from '../errors.js';
+import { publish, type AuctionChange } from '../events.js';
 import { extendedEnd, minNextBid, recompute, resolveBid, type Incoming, type NewBid } from './rules.js';
 
 const tiers = config.BID_INCREMENTS;
@@ -13,16 +15,28 @@ const snipeRules = {
 
 const dollars = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0 })}`;
 
-/** What changed, as saved in the database. */
 export type BidResult = {
   auctionId: string;
-  duplicate: boolean; // a retry of something we already handled; nothing changed
-  price: number | null;
+  duplicate: boolean; // a retry of something we already handled
   leaderId: string | null;
-  endsAt: Date;
-  extended: boolean;
-  newBids: NewBid[];
+  change: AuctionChange | null; // null when nothing public changed
 };
+
+/** Runs the work in a transaction and announces the change only after it is saved. */
+async function saveThenPublish(work: (db: PoolClient) => Promise<BidResult>): Promise<BidResult> {
+  const result = await inTransaction(work);
+  if (result.change) publish(result.change);
+  return result;
+}
+
+async function insertBid(db: PoolClient, auctionId: string, bid: NewBid, bidId: string): Promise<number> {
+  const { rows } = await db.query(
+    `INSERT INTO bids (bid_id, auction_id, bidder_id, amount, is_proxy, created_at)
+     VALUES ($1, $2, $3, $4, $5, clock_timestamp()) RETURNING id`,
+    [bidId, auctionId, bid.bidderId, bid.amount, bid.isProxy],
+  );
+  return rows[0].id;
+}
 
 /** From here until the transaction ends, no other server can change this auction. */
 async function lockAuction(db: PoolClient, auctionId: string) {
@@ -34,11 +48,8 @@ async function lockAuction(db: PoolClient, auctionId: string) {
 const unchanged = (auction: any, duplicate: boolean): BidResult => ({
   auctionId: auction.id,
   duplicate,
-  price: auction.current_price,
   leaderId: auction.leader_id,
-  endsAt: auction.ends_at,
-  extended: false,
-  newBids: [],
+  change: null,
 });
 
 /** Checks the rules, then saves the bids, price, leader and any extension. Needs the row lock. */
@@ -71,40 +82,40 @@ async function applyBid(db: PoolClient, auction: any, incoming: Incoming, bidId:
 
   const result = resolveBid(state, leader_max, incoming, tiers);
 
+  // Raising your own max is secret: no extension and no live message, or others would notice it.
+  if (!result.bids.length) return unchanged(auction, false);
+
+  const ids: number[] = [];
   for (const bid of result.bids) {
     // The client's own bid keeps the client's id. Automatic bids get a new one.
-    const id = bid.isProxy ? randomUUID() : bidId;
-    await db.query(
-      `INSERT INTO bids (bid_id, auction_id, bidder_id, amount, is_proxy, created_at)
-       VALUES ($1, $2, $3, $4, $5, clock_timestamp())`,
-      [id, auction.id, bid.bidderId, bid.amount, bid.isProxy],
-    );
+    ids.push(await insertBid(db, auction.id, bid, bid.isProxy ? randomUUID() : bidId));
   }
 
-  // Raising your own secret max changes nothing in public, so it must not extend the auction.
-  const newEnd = result.bids.length
-    ? extendedEnd(
-        { endsAt: auction.ends_at.getTime(), maxEndAt: auction.max_end_at.getTime() },
-        now.getTime(),
-        snipeRules,
-      )
-    : null;
+  const newEnd = extendedEnd(
+    { endsAt: auction.ends_at.getTime(), maxEndAt: auction.max_end_at.getTime() },
+    now.getTime(),
+    snipeRules,
+  );
   const endsAt = newEnd === null ? auction.ends_at : new Date(newEnd);
 
   await db.query(
     `UPDATE auctions
-     SET status = 'live', current_price = $2, leader_id = $3, ends_at = $4, extension_count = extension_count + $5
+     SET status = 'live', current_price = $2, leader_id = $3, ends_at = $4, extension_count = extension_count + $5,
+         version = version + 1
      WHERE id = $1`,
     [auction.id, result.price, result.leaderId, endsAt, newEnd === null ? 0 : 1],
   );
   return {
     auctionId: auction.id,
     duplicate: false,
-    price: result.price,
     leaderId: result.leaderId,
-    endsAt,
-    extended: newEnd !== null,
-    newBids: result.bids,
+    change: {
+      type: 'bid',
+      auction: await getLive(db, auction.id),
+      newBids: await getBidsByIds(db, ids),
+      cancelledBidIds: [],
+      extended: newEnd !== null,
+    },
   };
 }
 
@@ -117,7 +128,7 @@ export async function placeBid(input: {
   const { auctionId, bidderId, bidId, amount } = input;
   const reused = () => new AppError(409, 'bid_id_reused', 'This bid id was already used for a different bid');
   try {
-    return await inTransaction(async (db) => {
+    return await saveThenPublish(async (db) => {
       const auction = await lockAuction(db, auctionId);
 
       // A retry gets the same answer, even if the auction has closed since.
@@ -139,7 +150,7 @@ export async function placeBid(input: {
 
 export async function setMaxBid(input: { auctionId: string; bidderId: string; amount: number }): Promise<BidResult> {
   const { auctionId, bidderId, amount } = input;
-  return inTransaction(async (db) => {
+  return saveThenPublish(async (db) => {
     const auction = await lockAuction(db, auctionId);
     const { rows } = await db.query('SELECT amount FROM max_bids WHERE auction_id = $1 AND bidder_id = $2', [
       auctionId,
@@ -164,7 +175,7 @@ export async function setMaxBid(input: { auctionId: string; bidderId: string; am
 
 /** Admin: removes one bid, then works out the price and leader again. */
 export async function cancelBid(bidRowId: number): Promise<BidResult> {
-  return inTransaction(async (db) => {
+  return saveThenPublish(async (db) => {
     const found = await db.query('SELECT auction_id, bidder_id FROM bids WHERE id = $1', [bidRowId]);
     if (!found.rows[0]) throw new AppError(404, 'bid_not_found', 'Bid not found');
     const { auction_id: auctionId, bidder_id: bidderId } = found.rows[0];
@@ -192,28 +203,38 @@ export async function cancelBid(bidRowId: number): Promise<BidResult> {
     const { price, leaderId } = recompute(auction.starting_price, choices.rows as Incoming[], tiers);
 
     // Automatic bids that only happened because of the cancelled one are no longer true.
-    await db.query(
+    const voided = await db.query(
       `UPDATE bids SET status = 'cancelled'
-       WHERE auction_id = $1 AND status = 'valid' AND is_proxy AND (bidder_id = $2 OR $3::bigint IS NULL OR amount > $3)`,
+       WHERE auction_id = $1 AND status = 'valid' AND is_proxy AND (bidder_id = $2 OR $3::bigint IS NULL OR amount > $3)
+       RETURNING id`,
       [auctionId, bidderId, price],
     );
 
-    const newBids: NewBid[] = [];
+    const newIds: number[] = [];
     if (leaderId !== null && price !== null) {
       const atPrice = await db.query(
         `SELECT 1 FROM bids WHERE auction_id = $1 AND bidder_id = $2 AND amount = $3 AND status = 'valid'`,
         [auctionId, leaderId, price],
       );
       if (!atPrice.rowCount) {
-        newBids.push({ bidderId: leaderId, amount: price, isProxy: true });
-        await db.query(
-          `INSERT INTO bids (bid_id, auction_id, bidder_id, amount, is_proxy, created_at)
-           VALUES ($1, $2, $3, $4, true, clock_timestamp())`,
-          [randomUUID(), auctionId, leaderId, price],
-        );
+        newIds.push(await insertBid(db, auctionId, { bidderId: leaderId, amount: price, isProxy: true }, randomUUID()));
       }
     }
-    await db.query('UPDATE auctions SET current_price = $2, leader_id = $3 WHERE id = $1', [auctionId, price, leaderId]);
-    return { ...unchanged(auction, false), price, leaderId, newBids };
+    await db.query(
+      'UPDATE auctions SET current_price = $2, leader_id = $3, version = version + 1 WHERE id = $1',
+      [auctionId, price, leaderId],
+    );
+    return {
+      auctionId,
+      duplicate: false,
+      leaderId,
+      change: {
+        type: 'cancel',
+        auction: await getLive(db, auctionId),
+        newBids: await getBidsByIds(db, newIds),
+        cancelledBidIds: [bidRowId, ...voided.rows.map((r) => r.id)],
+        extended: false,
+      },
+    };
   });
 }

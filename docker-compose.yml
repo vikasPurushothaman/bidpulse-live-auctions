@@ -100,5 +100,10 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
 
+  test-app:
+    profiles: ["test"]
+    build: { context: ./app, target: build }
+    command: ["npm", "test"]
+
 volumes:
   pgdata:
