@@ -44,7 +44,7 @@ Without a key, the listing assistant returns a fixed example draft and says so, 
 
 ## Demo accounts
 
-The login page has one-click buttons. The password for every account is `demo1234`.
+The login page has one-click buttons for most of them. The password for every account is `demo1234`.
 
 | Role | Email |
 |---|---|
@@ -268,7 +268,7 @@ With the app running and at least one auction live, 20 bots join the live auctio
 docker compose run --rm tools npm run -s bots
 ```
 
-Add options after `--`, for example:
+They stop when the price passes their limits. The command keeps showing the price until the auction ends, so press Ctrl+C to leave earlier. Add options after `--`, for example:
 
 ```bash
 docker compose run --rm tools npm run -s bots -- --bots 30 --max 500-3000 --interval 300-1500 --snipe 20
