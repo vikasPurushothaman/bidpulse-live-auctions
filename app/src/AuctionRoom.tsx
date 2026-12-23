@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from './api';
 import { money, toCents, useAuction, type Auction, type AuctioneerLine, type Bid } from './auctions';
 import { useAuth } from './auth';
@@ -88,7 +88,12 @@ function Auctioneer({ lines }: { lines: AuctioneerLine[] }) {
 function Result({ auction, userId }: { auction: Auction; userId: string }) {
   if (auction.status === 'sold') {
     const winner = auction.winnerId === userId ? 'You won' : `Won by ${auction.leaderName}`;
-    return <p className="result good" role="status">Sold. {winner} at {money(auction.currentPrice!)}.</p>;
+    return (
+      <p className="result good" role="status">
+        Sold. {winner} at {money(auction.currentPrice!)}.
+        {auction.winnerId === userId && <> <Link to="/bidder/payments">See the payment</Link></>}
+      </p>
+    );
   }
   if (auction.status === 'unsold') {
     return (
@@ -124,7 +129,7 @@ function BidPanel({ auction, hasBid, userId, onChange }: { auction: Auction; has
   const [amount, setAmount] = useState('');
   const [max, setMax] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; bad: boolean; needsCard?: boolean } | null>(null);
   const leading = auction.leaderId === userId;
 
   // Clear old messages when the price moves on.
@@ -141,7 +146,7 @@ function BidPanel({ auction, hasBid, userId, onChange }: { auction: Auction; has
       await work();
       setMessage({ text: done, bad: false });
     } catch (err) {
-      setMessage({ text: (err as Error).message, bad: true });
+      setMessage({ text: (err as Error).message, bad: true, needsCard: err instanceof ApiError && err.code === 'card_required' });
     }
     setBusy(false);
     onChange();
@@ -185,7 +190,11 @@ function BidPanel({ auction, hasBid, userId, onChange }: { auction: Auction; has
         </label>
         <button className="secondary" disabled={busy}>Set max bid</button>
       </form>
-      {message && <p className={message.bad ? 'error' : 'good'} role="status">{message.text}</p>}
+      {message && (
+        <p className={message.bad ? 'error' : 'good'} role="status">
+          {message.text} {message.needsCard && <Link to="/bidder/payments">Save a card</Link>}
+        </p>
+      )}
     </div>
   );
 }
