@@ -114,3 +114,20 @@
 - **Choice:** the shared folder (a Docker volume). It is simple, and either server can show any photo.
 - **Safety:** we choose the file names and check the first bytes of each file, not its name.
 - **Trade-off:** photos of listings that are never published stay there. At real scale: S3 with automatic clean-up.
+
+## Auctioneer: the AI is the commentator, not the scorekeeper
+- **Choice:** the AI gets only saved facts, and code checks its line before anyone sees it. Every number must be the price, every capitalised word must be known, and words such as "sold" are only allowed when true. When in doubt, a ready-made line is used.
+- **Meaning cannot be checked by code.** In a test with real Gemini, a cancelled bid became "Bella cancelled and leads": right name, right price, wrong meaning. So cancelled and unsold auctions never use the AI, and a sale must literally say "sold to" the winner.
+- **Trade-off:** the checker also refuses some good lines. That is fine, because the ready-made line is always correct.
+
+## One voice per room
+- **Options:** one server owns each room, or the servers compete for each line.
+- **Choice:** compete, with a short Redis lock per line. If a server dies, its lock ends by itself within seconds and the other one speaks. Nothing has to be handed over.
+- **What to say comes from the database**, by comparing it with what was said last. So it does not matter which server speaks, or how many bids came in between.
+- **Going once and twice:** the end time is part of the lock name. A late bid moves the end, so the count starts again by itself.
+- **Trade-off:** without Redis there is no commentary. Bidding continues.
+
+## AI must never slow down bidding
+- The auctioneer runs after the bid is saved, and nobody waits for it. Free AI services answered in 1 to 20 seconds in our tests, so a line has 3 seconds, and then the ready-made one is used.
+- If the price changes while the AI is writing, its line is thrown away.
+- After an error such as "too many requests", all rooms use ready-made lines for 30 seconds.
