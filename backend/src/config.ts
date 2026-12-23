@@ -12,6 +12,17 @@ const schema = z.object({
   JWT_SECRET: z.string().min(16).default(DEV_JWT_SECRET),
   JWT_TTL_SECONDS: z.coerce.number().int().positive().default(12 * 60 * 60),
 
+  // Without a key for the chosen provider, the app uses a mock and still works.
+  AI_PROVIDER: z.enum(['gemini', 'groq', 'ollama', 'mock']).default('gemini'),
+  GEMINI_API_KEY: z.string().trim().default(''),
+  GEMINI_MODEL: z.string().default('gemini-flash-lite-latest'),
+  GEMINI_FALLBACK_MODEL: z.string().default('gemini-flash-latest'),
+  GROQ_API_KEY: z.string().trim().default(''),
+  GROQ_MODEL: z.string().default('qwen/qwen3.8-27b'),
+  OLLAMA_URL: z.url().default('http://host.docker.internal:11434'),
+  OLLAMA_MODEL: z.string().default('gemma3'),
+  UPLOAD_DIR: z.string().default('uploads'),
+
   // Bid steps in dollars, "price from:step".
   BID_INCREMENTS: z.string().default('0:50,1000:100,5000:250,20000:500').transform(parseIncrements),
   // Anti-sniping: a bid with less than WINDOW left moves the end to now + EXTEND.

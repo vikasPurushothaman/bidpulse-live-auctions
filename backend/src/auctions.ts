@@ -7,6 +7,7 @@ import { cancelBid, placeBid, setMaxBid, type BidResult } from './bidding/servic
 import { config } from './config.js';
 import { inTransaction, pool } from './db.js';
 import { AppError } from './errors.js';
+import { photoList } from './listing/photos.js';
 
 const cents = z.number().int().positive().max(100_000_000_00);
 const auctionParams = z.object({ id: z.uuid() });
@@ -45,6 +46,7 @@ const auctionBody = z
     description: z.string().trim().max(5000).default(''),
     category: z.string().trim().min(1).max(60),
     condition: z.string().trim().min(1).max(60),
+    photos: photoList.default([]),
     startingPrice: cents,
     reservePrice: cents.nullable().default(null),
     startAt: z.iso.datetime({ offset: true }).nullable().default(null), // null means now
@@ -75,9 +77,9 @@ auctionsRouter.post('/', requireRole('seller'), async (req, res) => {
   const id = await inTransaction(async (db) => {
     await requireActive(db, req.user!.id);
     const item = await db.query(
-      `INSERT INTO items (seller_id, title, description, category, condition)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [req.user!.id, body.title, body.description, body.category, body.condition],
+      `INSERT INTO items (seller_id, title, description, category, condition, photos)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [req.user!.id, body.title, body.description, body.category, body.condition, JSON.stringify(body.photos)],
     );
     const auction = await db.query(
       `INSERT INTO auctions (start_at, ends_at, max_end_at, status, item_id, starting_price, reserve_price)
@@ -103,8 +105,8 @@ auctionsRouter.put('/:id', requireRole('seller'), async (req, res) => {
     );
     if (!rows[0]) throw new AppError(404, 'auction_not_found', 'Auction not found');
     if (!rows[0].editable) throw new AppError(409, 'already_started', 'You can only edit an auction before it starts');
-    await db.query('UPDATE items SET title = $2, description = $3, category = $4, condition = $5 WHERE id = $1', [
-      rows[0].item_id, body.title, body.description, body.category, body.condition,
+    await db.query('UPDATE items SET title = $2, description = $3, category = $4, condition = $5, photos = $6 WHERE id = $1', [
+      rows[0].item_id, body.title, body.description, body.category, body.condition, JSON.stringify(body.photos),
     ]);
     await db.query(
       `UPDATE auctions a

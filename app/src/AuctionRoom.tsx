@@ -5,6 +5,7 @@ import { money, toCents, useAuction, type Auction, type Bid } from './auctions';
 import { useAuth } from './auth';
 import { useConnection } from './socket';
 import { Countdown, DebugPanel, StatusBadge } from './ui';
+import { photoUrl } from './photos';
 
 export function AuctionRoom() {
   const { id } = useParams();
@@ -31,6 +32,13 @@ function Room({ id }: { id: string }) {
             </span>
           </div>
           <h1>{auction.title}</h1>
+          {auction.photos.length > 0 && (
+            <div className="photos">
+              {auction.photos.map((name, i) => (
+                <a key={name} href={photoUrl(name)} target="_blank" rel="noreferrer"><img src={photoUrl(name)} alt={`${auction.title}, photo ${i + 1}`} /></a>
+              ))}
+            </div>
+          )}
           <p className="description">{auction.description}</p>
           <p className="price big" data-testid="price">{money(price)}</p>
           <p className="muted">

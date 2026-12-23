@@ -1,7 +1,7 @@
 # BidPulse: AI-powered live auction house
 
 Sellers list items, bidders compete live, and AI helps with listings, commentary and fraud checks.
-**Status:** Phase 3 (live bidding, bots and a load test). AI features arrive in later phases.
+**Status:** Phase 4 (live bidding, load test and AI listing assistant). The AI auctioneer and fraud checks arrive in later phases.
 
 ## Start
 
@@ -15,6 +15,16 @@ docker compose up --build
 - Email inbox (Mailpit): http://localhost:8025
 
 If port 80 is busy, copy `.env.example` to `.env` and change `HTTP_PORT`.
+
+## AI key (optional)
+
+Without a key, the listing assistant returns a fixed example draft and says so. For real drafts from photos:
+
+1. Get a free key at https://aistudio.google.com/apikey
+2. Copy `.env.example` to `.env`, and put the key after `GEMINI_API_KEY=`
+3. Run `docker compose up` again
+
+`AI_PROVIDER` can also be `groq` or `ollama`. Free-tier photos may be used by the provider to improve its products, so do not upload anything private. Ollama keeps photos on your machine.
 
 ## Demo accounts
 
@@ -45,6 +55,15 @@ migrate: creates tables and demo data once, before the APIs start
 
 Change the steps and late-bid settings in `.env` (see `.env.example`).
 
+## Listing assistant
+
+1. The browser makes 1 to 5 photos smaller, which also removes hidden data such as the location, and uploads them.
+2. The AI returns JSON: title, description, category, condition, brand and details. There is no price field.
+3. Zod checks it. A bad answer goes back to the AI with the reason, up to three tries in 50 seconds. If all fail, the seller fills in the form.
+4. Code finds up to 6 similar items in `backend/data/sold-items.csv` (300 made-up sales): same category and condition first, closest words and brand on top.
+5. Code calculates the middle price, the range and a start at 60% of the middle price. It warns when prices are far apart, and suggests nothing with fewer than 3 matches.
+6. The seller can change everything before publishing.
+
 ## API
 
 Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Money is in whole cents.
@@ -58,6 +77,10 @@ Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Mo
 | `GET /api/auctions/:id/bids` | all | Bid history, newest first |
 | `POST /api/auctions/:id/bids` | bidder | Bid: `{ "bidId": "<uuid>", "amount": 15000 }`. Send the same `bidId` when retrying |
 | `PUT /api/auctions/:id/max-bid` | bidder | Set or raise a max bid: `{ "amount": 50000 }` |
+| `POST /api/photos` | seller | Upload one photo (JPEG, PNG or WebP, up to 5 MB) as the request body |
+| `GET /api/photos/:name` | everyone | Show a photo |
+| `POST /api/listing/draft` | seller | AI draft from `{ "photos": ["<name>"] }` |
+| `POST /api/listing/price` | seller | Price suggestion from `title`, `category`, `condition`, and optional `brand` and `details` |
 | `POST /api/auctions/:id/bids/:bidRowId/cancel` | admin | Cancel a bid in a live auction |
 
 ## Live events (Socket.IO)
@@ -82,6 +105,12 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 **A wrong device clock**
 1. Add `?clockOffset=120000` to the address, or press "+2 min" in the dev panel.
 2. The countdown still matches the other tab. The panel also shows what it would say without the correction.
+
+**A listing from photos**
+1. Log in as Seller and press "New auction".
+2. Choose photos of one item and press "Write the listing with AI".
+3. Check the text, compare the similar sold items, and press "Start at ..." to use the suggested price.
+4. Publish. Bidders see the photos in the list and in the auction.
 
 **A short auction:** log in as Seller, press "New auction", leave the start time empty and set the length to 1 minute.
 

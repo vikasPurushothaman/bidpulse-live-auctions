@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { money, type Auction } from './auctions';
 import { bestRoundTrip, clockOffset, deviceNow, formatCountdown, getClockShift, serverNow, setClockShift } from './clock';
 import { useConnection } from './socket';
+import { photoUrl } from './photos';
 
 /** Draws again a few times a second, for anything that shows time. */
 export function useTick(ms = 200): void {
@@ -35,6 +36,7 @@ export function AuctionCard({ auction, userId, children }: { auction: Auction; u
   const open = auction.status === 'live';
   return (
     <article className="card auction-card">
+      {auction.photos[0] && <img className="cover" src={photoUrl(auction.photos[0])} alt="" loading="lazy" />}
       <div className="row">
         <StatusBadge auction={auction} />
         <span className="muted">{auction.category}</span>
