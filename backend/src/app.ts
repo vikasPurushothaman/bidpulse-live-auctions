@@ -5,6 +5,7 @@ import { authRouter } from './auth.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { errorHandler, notFound } from './errors.js';
+import { listingRouter, photosRouter } from './listing/routes.js';
 import { logger } from './logger.js';
 import { redis } from './redis.js';
 
@@ -35,6 +36,8 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/auctions', auctionsRouter);
+  app.use('/api/photos', photosRouter);
+  app.use('/api/listing', listingRouter);
 
   app.use(notFound);
   app.use(errorHandler);

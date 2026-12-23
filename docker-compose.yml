@@ -10,9 +10,19 @@ x-backend-env: &backend-env
   SNIPE_WINDOW_SECONDS: ${SNIPE_WINDOW_SECONDS:-30}
   SNIPE_EXTEND_SECONDS: ${SNIPE_EXTEND_SECONDS:-30}
   SNIPE_MAX_EXTRA_SECONDS: ${SNIPE_MAX_EXTRA_SECONDS:-300}
+  AI_PROVIDER: ${AI_PROVIDER:-gemini}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
+  GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-flash-latest}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
+  OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3}
 
 x-api: &api
   image: bidpulse-backend
+  volumes: ["uploads:/srv/uploads"] # both servers can read every photo
+  extra_hosts: ["host.docker.internal:host-gateway"] # so Ollama on your machine is reachable on Linux too
   depends_on:
     migrate: { condition: service_completed_successfully }
     redis: { condition: service_healthy }
@@ -95,6 +105,8 @@ services:
       <<: *backend-env
       DATABASE_URL: postgres://auction:${POSTGRES_PASSWORD:-auction}@postgres:5432/auction_test
       INSTANCE_NAME: api-test
+      AI_PROVIDER: mock # tests never call a real AI
+      UPLOAD_DIR: /tmp/uploads
       LOG_LEVEL: silent
     depends_on:
       postgres: { condition: service_healthy }
@@ -120,3 +132,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:
