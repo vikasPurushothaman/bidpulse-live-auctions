@@ -1,5 +1,6 @@
 import express from 'express';
 import { pinoHttp } from 'pino-http';
+import { adminRouter } from './admin.js';
 import { auctionsRouter } from './auctions.js';
 import { authRouter } from './auth.js';
 import { config } from './config.js';
@@ -18,6 +19,7 @@ const isUp = (check: Promise<unknown>) =>
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1); // nginx adds the real address last; anything before that could be made up
   // Shows which server answered. The load test uses it to prove that both servers did work.
   app.use((_req, res, next) => {
     res.setHeader('X-Instance', config.INSTANCE_NAME);
@@ -36,6 +38,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/auctions', auctionsRouter);
+  app.use('/api/admin', adminRouter);
   app.use('/api/photos', photosRouter);
   app.use('/api/listing', listingRouter);
 

@@ -25,6 +25,8 @@ const schema = z.object({
   AUCTIONEER_GAP_SECONDS: z.coerce.number().positive().default(4),
   AUCTIONEER_AI_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
   AUCTIONEER_AI_PER_MINUTE: z.coerce.number().int().nonnegative().default(10),
+  // Auctions with new bids are checked for fraud in the background, at most this often.
+  FRAUD_CHECK_SECONDS: z.coerce.number().positive().default(5),
   UPLOAD_DIR: z.string().default('uploads'),
 
   // Bid steps in dollars, "price from:step".

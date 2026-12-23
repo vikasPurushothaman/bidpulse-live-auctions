@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { getBidsByIds, getLive } from '../auction-view.js';
 import { config } from '../config.js';
-import { inTransaction } from '../db.js';
+import { inTransaction, pool } from '../db.js';
 import { AppError } from '../errors.js';
 import { publish, type AuctionChange } from '../events.js';
 import { extendedEnd, minNextBid, recompute, resolveBid, type Incoming, type NewBid } from './rules.js';
@@ -56,9 +56,9 @@ const unchanged = (auction: any, duplicate: boolean): BidResult => ({
 async function applyBid(db: PoolClient, auction: any, incoming: Incoming, bidId: string): Promise<BidResult> {
   // A separate query on purpose: the time must be read after we got the lock, not while waiting for it.
   const { rows } = await db.query(
-    `SELECT clock_timestamp() AS now,
-            (SELECT status FROM users WHERE id = $1) AS user_status,
-            (SELECT amount FROM max_bids WHERE auction_id = $2 AND bidder_id = $3) AS leader_max`,
+    `SELECT clock_timestamp() AS now, u.status AS user_status,
+            (SELECT amount FROM max_bids WHERE auction_id = $2 AND bidder_id = $3) AS leader_max
+     FROM users u WHERE u.id = $1 FOR SHARE`, // a suspension waits until this bid is saved, so it can remove it
     [incoming.bidderId, auction.id, auction.leader_id],
   );
   const { now, user_status, leader_max } = rows[0];
@@ -173,19 +173,26 @@ export async function setMaxBid(input: { auctionId: string; bidderId: string; am
   });
 }
 
-/** Admin: removes one bid, then works out the price and leader again. */
+/** Admin: removes one bid. */
 export async function cancelBid(bidRowId: number): Promise<BidResult> {
-  return saveThenPublish(async (db) => {
-    const found = await db.query('SELECT auction_id, bidder_id FROM bids WHERE id = $1', [bidRowId]);
-    if (!found.rows[0]) throw new AppError(404, 'bid_not_found', 'Bid not found');
-    const { auction_id: auctionId, bidder_id: bidderId } = found.rows[0];
+  const { rows } = await pool.query('SELECT auction_id, bidder_id FROM bids WHERE id = $1', [bidRowId]);
+  if (!rows[0]) throw new AppError(404, 'bid_not_found', 'Bid not found');
+  return cancelBids(rows[0].auction_id, rows[0].bidder_id, bidRowId);
+}
 
+/** Admin: removes one bid, or all bids of one bidder, then works out the price and leader again. */
+export async function cancelBids(auctionId: string, bidderId: string, onlyBid: number | null = null): Promise<BidResult> {
+  return saveThenPublish(async (db) => {
     const auction = await lockAuction(db, auctionId);
     const time = await db.query('SELECT clock_timestamp() AS now');
     if (auction.status !== 'live' || time.rows[0].now >= auction.ends_at) {
       throw new AppError(409, 'auction_closed', 'Bids can only be cancelled while the auction is live');
     }
-    const cancelled = await db.query(`UPDATE bids SET status = 'cancelled' WHERE id = $1 AND status = 'valid'`, [bidRowId]);
+    const cancelled = await db.query(
+      `UPDATE bids SET status = 'cancelled'
+       WHERE auction_id = $1 AND bidder_id = $2 AND status = 'valid' AND ($3::bigint IS NULL OR id = $3) RETURNING id`,
+      [auctionId, bidderId, onlyBid],
+    );
     if (!cancelled.rowCount) return unchanged(auction, true);
 
     // Their max bid goes too, or the system would simply bid for them again.
@@ -232,7 +239,7 @@ export async function cancelBid(bidRowId: number): Promise<BidResult> {
         type: 'cancel',
         auction: await getLive(db, auctionId),
         newBids: await getBidsByIds(db, newIds),
-        cancelledBidIds: [bidRowId, ...voided.rows.map((r) => r.id)],
+        cancelledBidIds: [...cancelled.rows, ...voided.rows].map((r) => r.id),
         extended: false,
       },
     };

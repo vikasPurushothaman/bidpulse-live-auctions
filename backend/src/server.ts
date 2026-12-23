@@ -7,6 +7,7 @@ import { startClock } from './clock.js';
 import { config, DEV_JWT_SECRET } from './config.js';
 import { pool } from './db.js';
 import { onAuctionChange } from './events.js';
+import { startFraudWatch } from './fraud/detector.js';
 import { logger } from './logger.js';
 import { createRealtime } from './realtime.js';
 import { redis } from './redis.js';
@@ -28,6 +29,8 @@ const auctioneer = createAuctioneer({
   aiPerMinute: config.AUCTIONEER_AI_PER_MINUTE,
 });
 onAuctionChange(auctioneer.onChange);
+const fraudWatch = startFraudWatch(config.FRAUD_CHECK_SECONDS * 1000);
+onAuctionChange(fraudWatch.onChange);
 const stopCloser = startCloser();
 
 server.listen(config.PORT, () => logger.info({ port: config.PORT }, 'api listening'));
@@ -39,6 +42,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     stopClock();
     await stopCloser();
     await auctioneer.stop();
+    await fraudWatch.stop();
     await realtime.close();
     await Promise.allSettled([pool.end(), redis.close()]);
     process.exit(0);

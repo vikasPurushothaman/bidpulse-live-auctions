@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom';
+import { FraudAlerts, PersonPage } from './Admin';
 import { AuctionRoom } from './AuctionRoom';
 import type { Role } from './api';
 import { AuthProvider, RequireRole, useAuth } from './auth';
@@ -33,18 +34,10 @@ function Layout() {
         <button onClick={logout}>Log out</button>
       </header>
       <main className="page">
+        {user.status === 'suspended' && <p className="banner" role="status">Your account is suspended. You can look around, but not bid or sell.</p>}
         <Outlet />
       </main>
     </>
-  );
-}
-
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <section className="card">
-      <h1>{title}</h1>
-      <p className="muted">{text}</p>
-    </section>
   );
 }
 
@@ -67,7 +60,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/bidder/my-bids" element={<MyBids />} />
             </Route>
             <Route element={<RequireRole role="admin" />}>
-              <Route path="/admin" element={<Placeholder title="Fraud alerts" text="Alerts to review will appear here." />} />
+              <Route path="/admin" element={<FraudAlerts />} />
+              <Route path="/admin/users/:id" element={<PersonPage key="person" />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/login" replace />} />

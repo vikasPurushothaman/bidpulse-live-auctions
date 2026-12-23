@@ -5,6 +5,7 @@
   "scripts": {
     "test": "docker compose run --rm --build test && docker compose run --rm --build test-app",
     "bots": "docker compose run --rm tools npm run -s bots --",
-    "loadtest": "docker compose run --rm tools npm run -s loadtest --"
+    "loadtest": "docker compose run --rm tools npm run -s loadtest --",
+    "fraud-test": "docker compose run --rm tools npm run -s fraud-test --"
   }
 }

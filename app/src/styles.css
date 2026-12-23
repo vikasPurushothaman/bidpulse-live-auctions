@@ -82,6 +82,21 @@ button.secondary { background: #fff; color: var(--accent); box-shadow: inset 0 0
 .debug dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; font-variant-numeric: tabular-nums; }
 .debug dt { color: var(--muted); }
 .debug dd { margin: 0; }
+.danger { background: var(--danger); }
+button.secondary.danger { background: #fff; color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.alerts { display: grid; gap: 0.9rem; margin-top: 0.9rem; }
+.alert h3 { margin: 0; flex: 1; overflow-wrap: anywhere; }
+.alert p { margin: 0.5rem 0; }
+.score { font-weight: 700; font-size: 1.1rem; min-width: 2.6rem; text-align: center; padding: 0.25rem 0.4rem; border-radius: 6px; background: #fff2cc; font-variant-numeric: tabular-nums; }
+.score.high { background: #fde4e2; color: var(--danger); }
+.reasons { margin: 0.5rem 0 0.9rem; padding-left: 0; list-style: none; }
+.reasons li { padding: 0.2rem 0; }
+.reasons strong { display: inline-block; min-width: 2.4rem; font-variant-numeric: tabular-nums; }
+.facts { display: flex; flex-wrap: wrap; gap: 0 2rem; }
+.table { overflow-x: auto; }
+.table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th, .table td { text-align: left; padding: 0.45rem 0.75rem 0.45rem 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 700px) {
   .room, .auction-form { grid-template-columns: minmax(0, 1fr); }
 }

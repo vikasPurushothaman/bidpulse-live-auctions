@@ -4,3 +4,6 @@ node_modules/
 dist/
 .DS_Store
 uploads/
+
+# Who the hidden shills were in the last fraud test
+results/.fraud-truth.json
