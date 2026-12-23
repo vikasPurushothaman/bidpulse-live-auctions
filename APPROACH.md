@@ -1,6 +1,6 @@
 # How I approached this
 
-I started with the system design, not with code. First the high-level design (HLD), then the low-level design (LLD). After that, I decided the phases and their order.
+I started with the system design, not with code. I did the high-level design (HLD) and the low-level design (LLD), and turned them into a plan. Then I gave the plan to an AI coding agent, which built it phase by phase.
 
 ## Step 1: High-level design (HLD)
 The main parts, and what each one is responsible for:
@@ -24,13 +24,11 @@ The details that had to be right before building:
 - **Live events:** price, accepted bid, extra time, auctioneer line and auction closed
 - **Countdown:** each browser works out how wrong its clock is and follows the server's time
 
-## Step 3: The phases
-I split the work into nine small phases, with the riskiest part, the bidding, right after the foundation. I built them one at a time, together with an AI coding assistant. For every phase:
+## Step 3: The plan
+I turned the design into a plan: the requirements, the tools to use, the working rules, and what "done" means. The riskiest part, the bidding, comes right after the foundation.
 
-1. I approved the approach before any code was written.
-2. The code and tests were written on a separate branch.
-3. The tests were run, and the feature was tried in the running app.
-4. I approved the pull request before it was merged.
+## Step 4: Building it in phases
+I gave the plan to the AI coding agent. It wrote the code and the tests, one phase at a time, each with its own pull request. I approved each phase before it started, and each pull request before it was merged.
 
 ### Phase 0: Foundation
 Get the whole system running before adding features.
