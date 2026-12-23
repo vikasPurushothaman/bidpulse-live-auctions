@@ -1,0 +1,26 @@
+{
+  "ranAt": "2026-12-23T08:51:58.599Z",
+  "seed": 101,
+  "auctions": 30,
+  "bids": 351,
+  "honestBidders": 40,
+  "shillBidders": 10,
+  "alertScore": 50,
+  "caught": 7,
+  "missed": 3,
+  "falseAlarms": 1,
+  "precision": 0.875,
+  "recall": 0.7,
+  "shillsWith3Auctions": {
+    "total": 8,
+    "caught": 7
+  },
+  "missedKinds": [
+    "average shill",
+    "average shill",
+    "careful shill"
+  ],
+  "falseAlarmKinds": [
+    "fan of one seller"
+  ]
+}
