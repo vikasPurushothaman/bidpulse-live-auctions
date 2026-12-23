@@ -179,7 +179,7 @@ describe('closing', () => {
   it('closes each auction exactly once when several servers try together', async () => {
     const ids = await Promise.all(Array.from({ length: 20 }, () => newAuction()));
     await Promise.all(ids.map((id) => endsIn(id, -1)));
-    const closed = (await Promise.all([1, 2, 3, 4].map(() => closeDueAuctions()))).flat().map((a) => a.auctionId);
+    const closed = (await Promise.all([1, 2, 3, 4].map(() => closeDueAuctions()))).flat().map((a) => a.id);
     expect(closed.sort()).toEqual(ids.sort());
   });
 
@@ -188,6 +188,39 @@ describe('closing', () => {
     expect(await openDueAuctions()).not.toContain(id);
     await endsIn(id, 60);
     expect(await openDueAuctions()).toEqual([id]);
+  });
+});
+
+describe('editing and lists', () => {
+  const details = { title: 'New title', category: 'Books', condition: 'Fair', startingPrice: 5000, reservePrice: 9000, durationSeconds: 120 };
+  const later = () => new Date(Date.now() + 3600_000).toISOString();
+
+  it('lets the seller change everything before the start, and nothing after it', async () => {
+    const id = await newAuction({ startAt: later() });
+    const res = await call(seller, 'put', `/${id}`, { ...details, startAt: later() });
+    expect(res.body.auction).toMatchObject({ title: 'New title', startingPrice: 5000, reservePrice: 9000, status: 'scheduled' });
+    expect(Date.parse(res.body.auction.endsAt) - Date.parse(res.body.auction.startAt)).toBe(120_000);
+
+    const live = await newAuction();
+    expect((await call(seller, 'put', `/${live}`, details)).body.error.code).toBe('already_started');
+  });
+
+  it('hides other sellers auctions from editing', async () => {
+    const id = await newAuction({ startAt: later() });
+    expect((await call(await person('seller'), 'put', `/${id}`, details)).status).toBe(404);
+    expect((await call(ann, 'put', `/${id}`, details)).status).toBe(403);
+  });
+
+  it('lists what I sell and what I bid on', async () => {
+    const [dora, other] = [await person('bidder'), await person('seller')];
+    const [withBid, withMax] = [await newAuction(), await newAuction()];
+    await bid(dora, withBid, 10000);
+    await maxBid(dora, withMax, 30000);
+    const bidding = (await call(dora, 'get', '?mine=bidding')).body.auctions;
+    expect(bidding.map((a: any) => [a.id, a.myMaxBid]).sort()).toEqual([[withBid, null], [withMax, 30000]].sort());
+    expect((await call(other, 'get', '?mine=selling')).body.auctions).toEqual([]);
+    const selling = (await call(seller, 'get', '?mine=selling')).body.auctions;
+    expect(selling.map((a: any) => a.id)).toContain(withBid);
   });
 });
 

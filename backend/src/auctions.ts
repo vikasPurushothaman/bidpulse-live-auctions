@@ -1,79 +1,45 @@
 import { Router } from 'express';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { getAuction, getBids, SELECT_AUCTION, toView, type Viewer } from './auction-view.js';
 import { requireAuth, requireRole } from './auth.js';
-import { minNextBid, reserveMet } from './bidding/rules.js';
 import { cancelBid, placeBid, setMaxBid, type BidResult } from './bidding/service.js';
 import { config } from './config.js';
 import { inTransaction, pool } from './db.js';
 import { AppError } from './errors.js';
 
-type Viewer = { id: string; role: string };
-
 const cents = z.number().int().positive().max(100_000_000_00);
 const auctionParams = z.object({ id: z.uuid() });
-
-const SELECT_AUCTION = `
-  SELECT a.*, i.title, i.description, i.category, i.condition, i.photos, i.seller_id,
-         s.name AS seller_name, l.name AS leader_name,
-         (SELECT count(*) FROM bids b WHERE b.auction_id = a.id AND b.status = 'valid') AS bid_count,
-         (SELECT m.amount FROM max_bids m WHERE m.auction_id = a.id AND m.bidder_id = $1) AS my_max_bid
-  FROM auctions a
-  JOIN items i ON i.id = a.item_id
-  JOIN users s ON s.id = i.seller_id
-  LEFT JOIN users l ON l.id = a.leader_id`;
-
-/** What a viewer may see. The reserve amount is only for the seller and admins. */
-function toView(row: any, viewer: Viewer) {
-  const open = row.status === 'scheduled' || row.status === 'live';
-  const state = { startingPrice: row.starting_price, currentPrice: row.current_price, leaderId: row.leader_id };
-  return {
-    id: row.id,
-    status: row.status,
-    title: row.title,
-    description: row.description,
-    category: row.category,
-    condition: row.condition,
-    photos: row.photos,
-    sellerId: row.seller_id,
-    sellerName: row.seller_name,
-    startAt: row.start_at,
-    endsAt: row.ends_at,
-    extensionCount: row.extension_count,
-    startingPrice: row.starting_price,
-    currentPrice: row.current_price,
-    minNextBid: open ? minNextBid(state, config.BID_INCREMENTS) : null,
-    leaderId: row.leader_id,
-    leaderName: row.leader_name,
-    winnerId: row.winner_id,
-    bidCount: row.bid_count,
-    hasReserve: row.reserve_price !== null,
-    reserveMet: reserveMet(row.current_price, row.reserve_price),
-    myMaxBid: row.my_max_bid,
-    ...((viewer.role === 'admin' || viewer.id === row.seller_id) && { reservePrice: row.reserve_price }),
-  };
-}
-
-async function getAuction(id: string, viewer: Viewer) {
-  const { rows } = await pool.query(`${SELECT_AUCTION} WHERE a.id = $2`, [viewer.id, id]);
-  if (!rows[0]) throw new AppError(404, 'auction_not_found', 'Auction not found');
-  return toView(rows[0], viewer);
-}
 
 export const auctionsRouter = Router();
 auctionsRouter.use(requireAuth);
 
-const listQuery = z.object({ status: z.enum(['scheduled', 'live', 'sold', 'unsold', 'cancelled']).optional() });
+const listQuery = z.object({
+  status: z.enum(['scheduled', 'live', 'sold', 'unsold', 'cancelled']).optional(),
+  mine: z.enum(['selling', 'bidding']).optional(),
+});
 
 auctionsRouter.get('/', async (req, res) => {
-  const { status } = listQuery.parse(req.query);
+  const { status, mine } = listQuery.parse(req.query);
+  // Open auctions first (ending soonest), then finished ones (newest).
   const { rows } = await pool.query(
-    `${SELECT_AUCTION} WHERE ($2::text IS NULL OR a.status = $2) ORDER BY a.ends_at LIMIT 200`,
-    [req.user!.id, status ?? null],
+    `SELECT v.*, m.amount AS my_max_bid
+     FROM (${SELECT_AUCTION}) v
+     LEFT JOIN max_bids m ON m.auction_id = v.id AND m.bidder_id = $1
+     WHERE ($2::text IS NULL OR v.status = $2)
+       AND ($3::text IS DISTINCT FROM 'selling' OR v.seller_id = $1)
+       AND ($3::text IS DISTINCT FROM 'bidding' OR m.id IS NOT NULL
+            OR EXISTS (SELECT 1 FROM bids b WHERE b.auction_id = v.id AND b.bidder_id = $1 AND b.status = 'valid'))
+     ORDER BY v.status NOT IN ('live', 'scheduled'),
+              CASE WHEN v.status IN ('live', 'scheduled') THEN v.ends_at END,
+              v.ends_at DESC
+     LIMIT 200`,
+    [req.user!.id, status ?? null, mine ?? null],
   );
   res.json({ auctions: rows.map((row) => toView(row, req.user!)) });
 });
 
-const createBody = z
+const auctionBody = z
   .object({
     title: z.string().trim().min(3).max(120),
     description: z.string().trim().max(5000).default(''),
@@ -89,54 +55,85 @@ const createBody = z
     message: 'must not be below the starting price',
   });
 
+type AuctionInput = z.infer<typeof auctionBody>;
+
+// Works out the times by the database clock. A start time in the past means "now".
+const SCHEDULE = `
+  SELECT t.start_at, t.start_at + make_interval(secs => $2::int) AS ends_at,
+         t.start_at + make_interval(secs => $2::int + $3::int) AS max_end_at,
+         CASE WHEN t.start_at <= now() THEN 'live' ELSE 'scheduled' END AS status
+  FROM (SELECT GREATEST(COALESCE($1::timestamptz, now()), now()) AS start_at) t`;
+const scheduleParams = (b: AuctionInput) => [b.startAt, b.durationSeconds, config.SNIPE_MAX_EXTRA_SECONDS];
+
+async function requireActive(db: PoolClient, userId: string): Promise<void> {
+  const { rows } = await db.query('SELECT status FROM users WHERE id = $1', [userId]);
+  if (rows[0]?.status !== 'active') throw new AppError(403, 'suspended', 'Your account is suspended');
+}
+
 auctionsRouter.post('/', requireRole('seller'), async (req, res) => {
-  const body = createBody.parse(req.body);
+  const body = auctionBody.parse(req.body);
   const id = await inTransaction(async (db) => {
-    const user = await db.query('SELECT status FROM users WHERE id = $1', [req.user!.id]);
-    if (user.rows[0]?.status !== 'active') throw new AppError(403, 'suspended', 'Your account is suspended');
+    await requireActive(db, req.user!.id);
     const item = await db.query(
       `INSERT INTO items (seller_id, title, description, category, condition)
        VALUES ($1, $2, $3, $4, $5) RETURNING id`,
       [req.user!.id, body.title, body.description, body.category, body.condition],
     );
-    // GREATEST: a start time in the past means "now", by the database clock.
     const auction = await db.query(
-      `INSERT INTO auctions (item_id, status, start_at, ends_at, max_end_at, starting_price, reserve_price)
-       SELECT $1, CASE WHEN t.start_at <= now() THEN 'live' ELSE 'scheduled' END,
-              t.start_at, t.start_at + make_interval(secs => $3::int),
-              t.start_at + make_interval(secs => $3::int + $4::int), $5, $6
-       FROM (SELECT GREATEST(COALESCE($2::timestamptz, now()), now()) AS start_at) t
-       RETURNING id`,
-      [item.rows[0].id, body.startAt, body.durationSeconds, config.SNIPE_MAX_EXTRA_SECONDS, body.startingPrice, body.reservePrice],
+      `INSERT INTO auctions (start_at, ends_at, max_end_at, status, item_id, starting_price, reserve_price)
+       SELECT s.start_at, s.ends_at, s.max_end_at, s.status, $4, $5, $6 FROM (${SCHEDULE}) s RETURNING id`,
+      [...scheduleParams(body), item.rows[0].id, body.startingPrice, body.reservePrice],
     );
     return auction.rows[0].id as string;
   });
   res.status(201).json({ auction: await getAuction(id, req.user!) });
 });
 
+/** Sellers can change everything until the auction starts, and nothing after that. */
+auctionsRouter.put('/:id', requireRole('seller'), async (req, res) => {
+  const { id } = auctionParams.parse(req.params);
+  const body = auctionBody.parse(req.body);
+  await inTransaction(async (db) => {
+    await requireActive(db, req.user!.id);
+    const { rows } = await db.query(
+      `SELECT a.item_id, a.status = 'scheduled' AND a.start_at > now() AS editable
+       FROM auctions a JOIN items i ON i.id = a.item_id
+       WHERE a.id = $1 AND i.seller_id = $2 FOR UPDATE OF a`,
+      [id, req.user!.id],
+    );
+    if (!rows[0]) throw new AppError(404, 'auction_not_found', 'Auction not found');
+    if (!rows[0].editable) throw new AppError(409, 'already_started', 'You can only edit an auction before it starts');
+    await db.query('UPDATE items SET title = $2, description = $3, category = $4, condition = $5 WHERE id = $1', [
+      rows[0].item_id, body.title, body.description, body.category, body.condition,
+    ]);
+    await db.query(
+      `UPDATE auctions a
+       SET start_at = s.start_at, ends_at = s.ends_at, max_end_at = s.max_end_at, status = s.status,
+           starting_price = $5, reserve_price = $6, version = version + 1
+       FROM (${SCHEDULE}) s WHERE a.id = $4`,
+      [...scheduleParams(body), id, body.startingPrice, body.reservePrice],
+    );
+  });
+  res.json({ auction: await getAuction(id, req.user!) });
+});
+
 auctionsRouter.get('/:id', async (req, res) => {
   const { id } = auctionParams.parse(req.params);
-  res.json({ auction: await getAuction(id, req.user!) });
+  // Auction first, bids second: the bids are then never older than the version we report.
+  const auction = await getAuction(id, req.user!);
+  res.json({ auction, bids: await getBids(id, false) });
 });
 
 auctionsRouter.get('/:id/bids', async (req, res) => {
   const { id } = auctionParams.parse(req.params);
   await getAuction(id, req.user!);
-  // Newest first. The row id is the order in which the server accepted the bids.
-  const { rows } = await pool.query(
-    `SELECT b.id, b.bid_id AS "bidId", b.bidder_id AS "bidderId", u.name AS "bidderName",
-            b.amount, b.is_proxy AS "isProxy", b.status, b.created_at AS "createdAt"
-     FROM bids b JOIN users u ON u.id = b.bidder_id
-     WHERE b.auction_id = $1 AND (b.status = 'valid' OR $2) ORDER BY b.id DESC LIMIT 200`,
-    [id, req.user!.role === 'admin'],
-  );
-  res.json({ bids: rows });
+  res.json({ bids: await getBids(id, req.user!.role === 'admin') });
 });
 
 const bidReply = async (result: BidResult, viewer: Viewer) => ({
   duplicate: result.duplicate,
   leading: result.leaderId === viewer.id,
-  extended: result.extended,
+  extended: result.change?.extended ?? false,
   auction: await getAuction(result.auctionId, viewer),
 });
 
