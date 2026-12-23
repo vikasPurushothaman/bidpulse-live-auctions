@@ -2,6 +2,7 @@ import { getLive, type LiveAuction } from '../auction-view.js';
 import { inTransaction, pool } from '../db.js';
 import { publish } from '../events.js';
 import { logger } from '../logger.js';
+import { startSale } from '../payments/sales.js';
 import { reserveMet } from './rules.js';
 
 /** Marks auctions as live once their start time has passed. */
@@ -33,6 +34,7 @@ async function closeNext(): Promise<LiveAuction | null> {
       sold ? 'sold' : 'unsold',
       sold ? auction.leader_id : null,
     ]);
+    await startSale(db, auction.id, sold ? auction.leader_id : null);
     return getLive(db, auction.id);
   });
   if (closed) publish({ type: 'closed', auction: closed, newBids: [], cancelledBidIds: [], extended: false });

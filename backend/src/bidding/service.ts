@@ -57,13 +57,15 @@ async function applyBid(db: PoolClient, auction: any, incoming: Incoming, bidId:
   // A separate query on purpose: the time must be read after we got the lock, not while waiting for it.
   const { rows } = await db.query(
     `SELECT clock_timestamp() AS now, u.status AS user_status,
+            EXISTS (SELECT 1 FROM cards WHERE user_id = u.id) AS has_card,
             (SELECT amount FROM max_bids WHERE auction_id = $2 AND bidder_id = $3) AS leader_max
      FROM users u WHERE u.id = $1 FOR SHARE`, // a suspension waits until this bid is saved, so it can remove it
     [incoming.bidderId, auction.id, auction.leader_id],
   );
-  const { now, user_status, leader_max } = rows[0];
+  const { now, user_status, has_card, leader_max } = rows[0];
 
   if (user_status !== 'active') throw new AppError(403, 'suspended', 'Your account is suspended');
+  if (config.REQUIRE_CARD && !has_card) throw new AppError(403, 'card_required', 'Save a card on the Payments page before you bid');
   if (!['scheduled', 'live'].includes(auction.status) || now >= auction.ends_at) {
     throw new AppError(409, 'auction_closed', 'This auction has ended');
   }

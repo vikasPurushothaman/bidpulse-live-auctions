@@ -1,7 +1,7 @@
 # BidPulse: AI-powered live auction house
 
 Sellers list items, bidders compete live, and AI helps with listings, commentary and fraud checks.
-**Status:** Phase 6 (live bidding, load test, AI listing assistant, AI auctioneer and fraud detection). Payments arrive in the next phase.
+**Status:** Phase 7 (live bidding, load test, AI listing assistant, AI auctioneer, fraud detection, and payments).
 
 ## Start
 
@@ -42,6 +42,7 @@ The login page has one-click buttons. The password for every account is `demo123
 browser -> nginx :80 -> app (React files)
                      -> api1 / api2 (take turns) -> Postgres (bids, prices, winners)
                                                  -> Redis (passes live updates between api1 and api2)
+worker: charges winners and sends emails -> Postgres (what to do), Redis (job queue), Mailpit (inbox)
 migrate: creates tables and demo data once, before the APIs start
 ```
 
@@ -96,6 +97,27 @@ No single clue is enough, and nothing happens automatically. The admin sees ever
 
 Browsers and networks are saved only as a keyed hash. Private addresses are ignored, so on your own machine only the browser clue can appear.
 
+## Payments and emails
+
+Test money only. Bidders save a card once, on the "Payments" page, before they can bid.
+
+1. When an auction is sold, the payment is saved in the same database transaction that closes the auction.
+2. The `worker` container charges the saved card.
+3. **Paid:** the winner gets an invoice. The seller gets a summary: price, our fee (10%) and payout.
+4. **Declined:** the next-highest bidder gets an offer at their own highest bid, with 60 minutes to answer. If they refuse or the time runs out, the next one is asked. Never below the reserve price.
+5. **Not sold:** the seller gets a tip for listing it again.
+
+All emails are in Mailpit: http://localhost:8025. More in [automation/README.md](automation/README.md).
+
+**Without Stripe keys (default)** the app uses pretend cards: one that works and one that is declined. Bella, Ben and the bots already have a pretend card. Chen has none.
+
+**With Stripe test mode:**
+1. Create a free Stripe account, stay in test mode, and copy the two keys from https://dashboard.stripe.com/test/apikeys.
+2. Put them in `.env` as `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY`, then run `docker compose up -d`.
+3. On the Payments page, save `4242 4242 4242 4242` (works) or `4000 0000 0000 0341` (declined when charged). Any future date and CVC.
+
+Live keys are refused: the app does not start with them. Pretend cards saved earlier stay pretend until you replace them.
+
 ## API
 
 Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Money is in whole cents.
@@ -115,6 +137,11 @@ Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Mo
 | `POST /api/listing/draft` | seller | AI draft from `{ "photos": ["<name>"] }` |
 | `POST /api/listing/price` | seller | Price suggestion from `title`, `category`, `condition`, and optional `brand` and `details` |
 | `POST /api/auctions/:id/bids/:bidRowId/cancel` | admin | Cancel a bid in a live auction |
+| `GET /api/payments` | bidder, seller | Your purchases and offers, or your sales |
+| `POST /api/payments/:id/accept` and `/refuse` | bidder | Answer an offer |
+| `GET /api/payments/card` | bidder | The saved card: brand and last 4 digits only |
+| `PUT /api/payments/card/pretend` | bidder | Without Stripe: `{ "kind": "works" }` or `"declined"` |
+| `POST /api/payments/card/setup` and `/confirm` | bidder | With Stripe: save a card (SetupIntent) |
 | `GET /api/admin/alerts?status=open` | admin | Fraud alerts: `open`, `confirmed` or `dismissed` |
 | `PUT /api/admin/alerts/:id` | admin | Decide: `{ "status": "confirmed" }` |
 | `GET /api/admin/users/:id` | admin | Bidding history, alerts, and accounts with the same browser or network |
@@ -161,6 +188,13 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 2. In the same browser, log in as Bidder and bid on it. The browser is now linked to both accounts.
 3. Log in as Admin. Within a few seconds there is an alert: same browser as the seller, and a new account.
 4. Click the bidder's name to see the history. "Suspend account" removes the bid, and "Allow again" undoes the suspension.
+
+**A declined card and the next bidder**
+1. Log in as Bidder 2. On "Payments", choose the card that is declined.
+2. Log in as Seller and publish an auction with a length of 1 minute.
+3. Bid as Bidder, then higher as Bidder 2, and wait for the end.
+4. Log in as Bidder and open "Payments". There is an offer at your own highest bid. Accept it, and it is paid in a few seconds.
+5. Open http://localhost:8025 to see every email, and "Sales" as Seller to see the fee and payout.
 
 **A short auction:** log in as Seller, press "New auction", leave the start time empty and set the length to 1 minute.
 

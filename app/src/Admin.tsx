@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api } from './api';
+import { api, usePolling } from './api';
 import { money } from './auctions';
 
 type AlertStatus = 'open' | 'confirmed' | 'dismissed';
@@ -31,25 +31,6 @@ type Person = {
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-
-/** Loads now and then every few seconds. An answer for an older request is ignored. */
-function usePolling<T>(path: string) {
-  const [state, setState] = useState<{ path: string; data: T | null; error: string }>({ path, data: null, error: '' });
-  const load = useCallback(
-    () =>
-      api<T>(path).then(
-        (data) => setState({ path, data, error: '' }),
-        (err) => setState((s) => ({ path, data: s.path === path ? s.data : null, error: (err as Error).message })),
-      ),
-    [path],
-  );
-  useEffect(() => {
-    void load();
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
-  }, [load]);
-  return { data: state.path === path ? state.data : null, error: state.error, reload: load };
-}
 
 /** Asks once more before doing something that affects a customer. */
 function ConfirmButton({ label, question, onConfirm }: { label: string; question: string; onConfirm: () => Promise<unknown> }) {

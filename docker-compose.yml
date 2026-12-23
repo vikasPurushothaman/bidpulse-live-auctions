@@ -22,6 +22,12 @@ x-backend-env: &backend-env
   AUCTIONEER_AI_TIMEOUT_MS: ${AUCTIONEER_AI_TIMEOUT_MS:-3000}
   AUCTIONEER_AI_PER_MINUTE: ${AUCTIONEER_AI_PER_MINUTE:-10}
   FRAUD_CHECK_SECONDS: ${FRAUD_CHECK_SECONDS:-5}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+  PLATFORM_FEE_PERCENT: ${PLATFORM_FEE_PERCENT:-10}
+  OFFER_MINUTES: ${OFFER_MINUTES:-60}
+  REQUIRE_CARD: ${REQUIRE_CARD:-true}
+  APP_URL: http://localhost:${HTTP_PORT:-80}
 
 x-api: &api
   image: bidpulse-backend
@@ -85,6 +91,17 @@ services:
     <<: *api
     environment: { <<: *backend-env, INSTANCE_NAME: api2 }
 
+  # Charges winners and sends emails after an auction. Its jobs wait in Redis.
+  worker:
+    <<: *api
+    command: ["node", "dist/worker.js"]
+    environment: { <<: *backend-env, INSTANCE_NAME: worker }
+    healthcheck: # it found and queued work in the last minute, so it is not stuck
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/worker-alive -mmin -1)\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   app:
     build: ./app
     restart: unless-stopped
@@ -111,6 +128,9 @@ services:
       REDIS_URL: redis://redis:6379/1 # its own Redis database too
       INSTANCE_NAME: api-test
       AI_PROVIDER: mock # tests never call a real AI
+      STRIPE_SECRET_KEY: "" # and never Stripe
+      STRIPE_PUBLISHABLE_KEY: ""
+      REQUIRE_CARD: "false" # the payment tests switch it on
       UPLOAD_DIR: /tmp/uploads
       LOG_LEVEL: silent
     depends_on:

@@ -7,12 +7,13 @@ import type { Role } from './api';
 import { AuthProvider, RequireRole, useAuth } from './auth';
 import { Browse, MyBids } from './Bidder';
 import { Login } from './Login';
+import { BidderPayments, SellerSales } from './Payments';
 import { AuctionForm, MyAuctions } from './Seller';
 import './styles.css';
 
 const menu: Record<Role, [path: string, label: string][]> = {
-  seller: [['/seller', 'My auctions'], ['/browse', 'All auctions']],
-  bidder: [['/bidder', 'Auctions'], ['/bidder/my-bids', 'My bids']],
+  seller: [['/seller', 'My auctions'], ['/seller/sales', 'Sales'], ['/browse', 'All auctions']],
+  bidder: [['/bidder', 'Auctions'], ['/bidder/my-bids', 'My bids'], ['/bidder/payments', 'Payments']],
   admin: [['/admin', 'Fraud alerts'], ['/browse', 'All auctions']],
 };
 
@@ -52,12 +53,14 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/auction/:id" element={<AuctionRoom />} />
             <Route element={<RequireRole role="seller" />}>
               <Route path="/seller" element={<MyAuctions />} />
+              <Route path="/seller/sales" element={<SellerSales />} />
               <Route path="/seller/new" element={<AuctionForm key="new" />} />
               <Route path="/seller/:id/edit" element={<AuctionForm key="edit" />} />
             </Route>
             <Route element={<RequireRole role="bidder" />}>
               <Route path="/bidder" element={<Browse />} />
               <Route path="/bidder/my-bids" element={<MyBids />} />
+              <Route path="/bidder/payments" element={<BidderPayments />} />
             </Route>
             <Route element={<RequireRole role="admin" />}>
               <Route path="/admin" element={<FraudAlerts />} />

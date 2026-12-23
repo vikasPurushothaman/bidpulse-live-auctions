@@ -1,3 +1,5 @@
+import { useCallback, useEffect, useState } from 'react';
+
 export type Role = 'seller' | 'bidder' | 'admin';
 export type User = { id: string; email: string; name: string; role: Role; status: 'active' | 'suspended' };
 
@@ -23,6 +25,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
   ) {
     super(message);
   }
@@ -41,6 +44,25 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     body: file ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? 'The server did not respond properly');
+  if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? 'The server did not respond properly', data?.error?.code);
   return data as T;
+}
+
+/** Loads now and then every few seconds. An answer for an older request is ignored. */
+export function usePolling<T>(path: string, everyMs = 5000) {
+  const [state, setState] = useState<{ path: string; data: T | null; error: string }>({ path, data: null, error: '' });
+  const load = useCallback(
+    () =>
+      api<T>(path).then(
+        (data) => setState({ path, data, error: '' }),
+        (err) => setState((s) => ({ path, data: s.path === path ? s.data : null, error: (err as Error).message })),
+      ),
+    [path],
+  );
+  useEffect(() => {
+    void load();
+    const timer = setInterval(load, everyMs);
+    return () => clearInterval(timer);
+  }, [load, everyMs]);
+  return { data: state.path === path ? state.data : null, error: state.error, reload: load };
 }

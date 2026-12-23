@@ -151,3 +151,25 @@
 ## Browser and network as clues
 - A random id is kept in the browser, and the network address comes from nginx. Only a keyed hash of each is saved.
 - **Trade-off:** clearing the browser or using another network hides the link. Families share both, so linked bidders give few points.
+
+## Payments: saved with the sale, done by a worker
+- **Problem:** if the server stops right after an auction closes, nobody may be forgotten.
+- **Choice:** the payment and the emails are first saved in PostgreSQL, in the transaction that closes the auction. A separate worker finds them, puts them in a Redis queue (BullMQ) and does them. We stopped the worker during a sale, and it finished the sale after the restart.
+- **Not chosen:** charging inside the closing transaction. A slow bank would block the auction row and the other auctions.
+
+## Never charging twice
+- Each payment has one fixed key (Stripe calls it an idempotency key). A retry with the same key gives the first result again.
+- A rule in the database allows only one open or paid payment per auction, so an item can never have two buyers.
+- A card cannot be changed while it is being charged, because a retry must be identical.
+- **Emails** can arrive twice if the worker stops exactly between sending and saving. A second email is better than none.
+
+## The next bidder is asked, not charged
+- They thought they had lost, so they must agree. The price is their own highest bid, never more.
+- The auction result does not change. The winner stays the winner, and the payment shows who bought it.
+
+## Worker instead of n8n
+- **Choice:** a small worker in our own code. It shares the database code, has tests, and starts with the rest.
+- **Trade-off:** n8n would let someone without code change the steps, but it is one more big program to run and explain.
+
+## Pretend cards without Stripe
+- A reviewer can try every step without an account. The rest of the code does not know the difference, because both give the same answers: paid, declined, or try again.
