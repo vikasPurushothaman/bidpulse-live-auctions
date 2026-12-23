@@ -61,6 +61,8 @@ describe('line checker', () => {
     ['Going once! Someone leads at $1,300.', { kind: 'going_once', leader: null }],
     ['Ben Bidder sold the Omega for $1,300.', { kind: 'sold' }],
     ['Ben Bidder has going once at $1,300!', { kind: 'going_once' }],
+    ['Sold to Ben Bidder for $1,300, Ben Bidder!', { kind: 'sold' }],
+    ['Sold to Ben Bidder for $1,300! Well done, Ben!', { kind: 'sold' }],
     // form
     ['Ben Bidder $1,300 https://evil.example'],
     ['Ben Bidder $1,300 <b>now</b>'],

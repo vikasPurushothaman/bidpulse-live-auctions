@@ -42,7 +42,8 @@ export async function writeLine(ai: AiProvider, facts: Facts, timeoutMs: number)
     item: facts.item,
     person: facts.leader,
     price,
-    mustContain: [fill(words), facts.leader, price].filter(Boolean),
+    // "Sold to NAME" already has the name. Asking for it again gave "Sold to Ben for $250, Ben!"
+    mustContain: [fill(words), words.includes('NAME') ? '' : facts.leader, price].filter(Boolean),
     goodExample: fill(example),
   });
   const { line } = await generateJson(ai, schema, { system, prompt }, { attempts: 1, attemptMs: timeoutMs, totalMs: timeoutMs });

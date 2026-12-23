@@ -46,11 +46,15 @@ export function problemWith(line: string, facts: Facts): string | null {
     if (/\p{L}/u.test(code) && /\p{N}/u.test(code)) rest = rest.replace(whole(code), ' '); // a model such as "AE-1"
   }
   if (!leader) return 'there is no leader';
-  const before = rest;
-  rest = rest.replace(whole(leader), ' ');
+  let named = 0;
+  const takeOut = (name: string) => {
+    rest = rest.replace(whole(name), () => (named++, ' '));
+  };
+  takeOut(leader);
   const short = firstWord(leader);
-  if (!others.some((o) => plain(firstWord(o)) === plain(short))) rest = rest.replace(whole(short), ' ');
-  if (rest === before) return 'the leader is missing';
+  if (!others.some((o) => plain(firstWord(o)) === plain(short))) takeOut(short);
+  if (named === 0) return 'the leader is missing';
+  if (named > 1) return 'the leader is named twice';
 
   for (const other of others) {
     if (whole(firstWord(other)).test(rest)) return 'another person is named';
