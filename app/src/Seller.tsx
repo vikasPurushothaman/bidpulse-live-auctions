@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from './api';
 import { toCents, useAuctionList, type Auction } from './auctions';
 import { useAuth } from './auth';
+import { ListingHelper, PriceAdvice, type Draft, type Price } from './ListingHelper';
 import { AuctionCard } from './ui';
 
 export function MyAuctions() {
@@ -61,12 +62,17 @@ export function AuctionForm() {
   const [ready, setReady] = useState(!id);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [price, setPrice] = useState<Price | null>(null);
+  // What the AI saw. It helps to find better matches, and is only used for the draft it belongs to.
+  const [seen, setSeen] = useState<{ category: string; brand: string | null; details: string[] } | null>(null);
 
   useEffect(() => {
     if (!id) return;
     api<{ auction: Auction }>(`/auctions/${id}`)
       .then(({ auction }) => {
         setForm(fromAuction(auction));
+        setPhotos(auction.photos);
         setReady(true);
       })
       .catch((err: Error) => setError(err.message));
@@ -76,6 +82,23 @@ export function AuctionForm() {
     value: form[name],
     onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value })),
   });
+
+  async function findPrice(item: { title: string; category: string; condition: string }, hints = seen) {
+    const extra = hints?.category === item.category ? { brand: hints.brand, details: hints.details } : {};
+    const { title, category, condition } = item;
+    setPrice(await api<Price>('/listing/price', { method: 'POST', body: { title, category, condition, ...extra } }));
+  }
+
+  function onDraft(draft: Draft) {
+    const facts = [...(draft.brand ? [{ name: 'Brand', value: draft.brand }] : []), ...draft.attributes];
+    const { title, category, condition } = draft;
+    const description = [draft.description, facts.map((f) => `${f.name}: ${f.value}`).join('\n')].filter(Boolean).join('\n\n');
+    setForm((f) => ({ ...f, title, description, category, condition }));
+    const hints = { category, brand: draft.brand, details: draft.attributes.map((a) => a.value) };
+    setSeen(hints);
+    setPrice(null);
+    findPrice(draft, hints).catch((err: Error) => setError(err.message));
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -94,7 +117,7 @@ export function AuctionForm() {
         method: id ? 'PUT' : 'POST',
         body: {
           title: form.title, description: form.description, category: form.category, condition: form.condition,
-          startingPrice, reservePrice,
+          photos, startingPrice, reservePrice,
           startAt: form.startAt ? new Date(form.startAt).toISOString() : null,
           durationSeconds: Math.round(Number(form.length) * units[form.unit]),
         },
@@ -111,6 +134,7 @@ export function AuctionForm() {
     <section className="card">
       <h1>{id ? 'Edit auction' : 'New auction'}</h1>
       <form className="auction-form" onSubmit={onSubmit}>
+        <ListingHelper photos={photos} setPhotos={setPhotos} hasText={!!(form.title || form.description)} onDraft={onDraft} onBusy={setBusy} />
         <label className="wide">Title<input required minLength={3} maxLength={120} {...field('title')} /></label>
         <label className="wide">Description<textarea rows={4} maxLength={5000} {...field('description')} /></label>
         <label>
@@ -121,6 +145,13 @@ export function AuctionForm() {
           Condition
           <select {...field('condition')}>{withCurrent(conditions, form.condition).map((c) => <option key={c}>{c}</option>)}</select>
         </label>
+        <div className="wide">
+          <button type="button" className="secondary" disabled={busy || form.title.trim() === ''}
+            onClick={() => { setError(''); findPrice(form).catch((err: Error) => setError(err.message)); }}>
+            Suggest a price from sold items
+          </button>
+        </div>
+        {price && <PriceAdvice price={price} onUse={(c) => setForm((f) => ({ ...f, startingPrice: String(c / 100) }))} />}
         <label>Starting price ($)<input required inputMode="decimal" {...field('startingPrice')} /></label>
         <label>Reserve price ($), optional and hidden<input inputMode="decimal" {...field('reservePrice')} /></label>
         <label>Start time (empty = now)<input type="datetime-local" {...field('startAt')} /></label>

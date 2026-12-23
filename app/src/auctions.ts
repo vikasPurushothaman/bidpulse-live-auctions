@@ -25,6 +25,7 @@ export type Auction = LiveAuction & {
   description: string;
   category: string;
   condition: string;
+  photos: string[];
   sellerId: string;
   sellerName: string;
   startingPrice: number;
