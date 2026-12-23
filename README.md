@@ -17,7 +17,7 @@ Sellers list items, bidders compete live, and AI helps with listings, commentary
 | One server killed during the auction | 0 bids lost |
 | Fraud test on new data (8 runs) | 50 of 80 shills caught, 6 false alarms among about 320 honest bidders |
 
-Start with [Start](#start), then [See it work](#see-it-work). The reasons behind each choice are in [DECISIONS.md](DECISIONS.md). How the project was built, phase by phase, is in [APPROACH.md](APPROACH.md).
+Start with [Start](#start), then [See it work](#see-it-work). The reasons behind each choice are in [DECISIONS.md](DECISIONS.md). How I went from the system design to the phases is in [APPROACH.md](APPROACH.md).
 
 ## Start
 
