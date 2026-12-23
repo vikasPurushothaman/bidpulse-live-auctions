@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { loadSoldItems } from '../src/listing/sold-items.js';
 import { migrate } from '../src/migrate.js';
 import { seed } from '../src/seed.js';
 
@@ -17,5 +18,6 @@ export default async function setup() {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   await migrate(pool);
   await seed(pool);
+  await loadSoldItems(pool);
   await pool.end();
 }
