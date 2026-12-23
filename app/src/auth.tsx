@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { api, ApiError, getToken, setToken, type Role, type User } from './api';
+import { connectSocket, disconnectSocket } from './socket';
 
 type Auth = {
   user: User | null;
@@ -20,7 +21,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!getToken()) return;
     api<{ user: User }>('/auth/me')
-      .then((res) => setUser(res.user))
+      .then((res) => {
+        connectSocket(getToken()!);
+        setUser(res.user);
+      })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 401) setToken(null);
         else setError('Cannot reach the server. Please refresh the page.');
@@ -31,10 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function login(email: string, password: string) {
     const res = await api<{ token: string; user: User }>('/auth/login', { method: 'POST', body: { email, password } });
     setToken(res.token);
+    connectSocket(res.token);
     setUser(res.user);
   }
 
   function logout() {
+    disconnectSocket();
     setToken(null);
     setUser(null);
   }
