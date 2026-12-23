@@ -41,7 +41,11 @@ function Room({ id }: { id: string }) {
           {(auction.status === 'live' || auction.status === 'scheduled') && (
             <p data-testid="countdown"><Countdown auction={auction} /></p>
           )}
-          {notice && auction.status === 'live' && <p className="muted" role="status">{notice}</p>}
+          {auction.status === 'live' && (auction.finalTime || notice) && (
+            <p className={auction.finalTime ? 'bad' : 'muted'} role="status">
+              {auction.finalTime ? 'Final time: no more extensions.' : notice}
+            </p>
+          )}
           <Result auction={auction} userId={user!.id} />
           {user!.role === 'bidder' && auction.status === 'live' && (
             <BidPanel auction={auction} hasBid={bids.some((b) => b.bidderId === user!.id)} userId={user!.id} onChange={reload} />

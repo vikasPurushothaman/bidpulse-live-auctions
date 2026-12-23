@@ -42,6 +42,8 @@ export function toLive(row: any) {
     startAt: row.start_at as Date,
     endsAt: row.ends_at as Date,
     extensionCount: row.extension_count as number,
+    // True once the end cannot move any more: late bids still count but add no time.
+    finalTime: row.ends_at >= row.max_end_at,
     currentPrice: row.current_price as number | null,
     minNextBid: open ? minNextBid(state, config.BID_INCREMENTS) : null,
     leaderId: row.leader_id as string | null,

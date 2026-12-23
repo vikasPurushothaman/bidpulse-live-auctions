@@ -152,6 +152,15 @@ describe('anti-sniping', () => {
     const res = await bid(ann, id, 10000);
     expect(res.status).toBe(201);
     expect(res.body.extended).toBe(false);
+    expect(res.body.auction.finalTime).toBe(true);
+  });
+
+  it('says it is final time only when the last extension reaches the limit', async () => {
+    const id = await newAuction();
+    await endsIn(id, 10);
+    await pool.query(`UPDATE auctions SET max_end_at = ends_at + interval '5 seconds' WHERE id = $1`, [id]);
+    expect((await view(id)).finalTime).toBe(false);
+    expect((await bid(ann, id, 10000)).body).toMatchObject({ extended: true, auction: { finalTime: true } });
   });
 });
 

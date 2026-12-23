@@ -10,6 +10,7 @@ export type LiveAuction = {
   startAt: string;
   endsAt: string;
   extensionCount: number;
+  finalTime: boolean; // late bids no longer add time
   currentPrice: number | null;
   minNextBid: number | null;
   leaderId: string | null;
