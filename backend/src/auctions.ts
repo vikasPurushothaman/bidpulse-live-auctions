@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { recentLines } from './auctioneer/auctioneer.js';
 import { getAuction, getBids, SELECT_AUCTION, toView, type Viewer } from './auction-view.js';
 import { requireAuth, requireRole } from './auth.js';
 import { cancelBid, placeBid, setMaxBid, type BidResult } from './bidding/service.js';
@@ -130,6 +131,12 @@ auctionsRouter.get('/:id/bids', async (req, res) => {
   const { id } = auctionParams.parse(req.params);
   await getAuction(id, req.user!);
   res.json({ bids: await getBids(id, req.user!.role === 'admin') });
+});
+
+/** The latest auctioneer lines, newest first, for a screen that joins later. */
+auctionsRouter.get('/:id/auctioneer', async (req, res) => {
+  const { id } = auctionParams.parse(req.params);
+  res.json({ lines: await recentLines(id).catch(() => []) }); // no Redis, no lines: the auction still works
 });
 
 const bidReply = async (result: BidResult, viewer: Viewer) => ({
