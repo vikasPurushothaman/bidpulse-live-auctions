@@ -8,6 +8,7 @@ const demoAccounts = [
   { label: 'Seller', email: 'seller@demo.com' },
   { label: 'Bidder', email: 'bidder@demo.com' },
   { label: 'Bidder 2', email: 'bidder2@demo.com' },
+  { label: 'Bidder 3', email: 'bidder3@demo.com' },
   { label: 'Admin', email: 'admin@demo.com' },
 ];
 

@@ -61,7 +61,7 @@ function Room({ id }: { id: string }) {
         </section>
         <div className="side">
           <Auctioneer lines={lines} />
-          <History bids={bids} total={auction.bidCount} userId={user!.id} />
+          <History bids={bids} total={auction.bidCount} userId={user!.id} isAdmin={user!.role === 'admin'} />
         </div>
       </div>
       <DebugPanel endsAt={auction.endsAt} />
@@ -199,7 +199,7 @@ function BidPanel({ auction, hasBid, userId, onChange }: { auction: Auction; has
   );
 }
 
-function History({ bids, total, userId }: { bids: Bid[]; total: number; userId: string }) {
+function History({ bids, total, userId, isAdmin }: { bids: Bid[]; total: number; userId: string; isAdmin: boolean }) {
   return (
     <section className="card">
       <h2>Bids ({total})</h2>
@@ -209,7 +209,7 @@ function History({ bids, total, userId }: { bids: Bid[]; total: number; userId: 
           <li key={bid.id}>
             <strong>{money(bid.amount)}</strong>
             <span>
-              {bid.bidderId === userId ? 'You' : bid.bidderName}
+              {isAdmin ? <Link to={`/admin/users/${bid.bidderId}`}>{bid.bidderName}</Link> : bid.bidderId === userId ? 'You' : bid.bidderName}
               {bid.isProxy && <span className="muted"> (automatic)</span>}
             </span>
           </li>

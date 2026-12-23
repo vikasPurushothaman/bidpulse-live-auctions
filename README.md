@@ -1,7 +1,23 @@
 # BidPulse: AI-powered live auction house
 
 Sellers list items, bidders compete live, and AI helps with listings, commentary and fraud checks.
-**Status:** Phase 7 (live bidding, load test, AI listing assistant, AI auctioneer, fraud detection, and payments).
+
+| For | What you can do |
+|---|---|
+| Sellers | Turn photos into a listing with AI, schedule an auction, watch bids live, see sales and payouts |
+| Bidders | Join many live auctions, bid by hand or with a secret max bid, pay with a saved test card |
+| Admins | Review fraud alerts with reasons, cancel bids, suspend accounts |
+
+**Measured results** (one laptop; details under [Load test](#load-test) and [Fraud test](#fraud-test)):
+
+| Check | Result |
+|---|---|
+| 200 bidders on one auction, two servers | 9,592 bids sent, 0 lost, one correct winner, correct final price |
+| Answer time in that test | 12 ms for half of the bids, 198 ms or less for 99% |
+| One server killed during the auction | 0 bids lost |
+| Fraud test on new data (8 runs) | 50 of 80 shills caught, 6 false alarms among about 320 honest bidders |
+
+Start with [Start](#start), then [See it work](#see-it-work). The reasons behind each choice are in [DECISIONS.md](DECISIONS.md). How I went from the system design to the phases is in [APPROACH.md](APPROACH.md).
 
 ## Start
 
@@ -28,7 +44,7 @@ Without a key, the listing assistant returns a fixed example draft and says so, 
 
 ## Demo accounts
 
-The login page has one-click buttons. The password for every account is `demo1234`.
+The login page has one-click buttons for most of them. The password for every account is `demo1234`.
 
 | Role | Email |
 |---|---|
@@ -38,13 +54,34 @@ The login page has one-click buttons. The password for every account is `demo123
 
 ## How it fits together
 
+```mermaid
+flowchart LR
+  B[Browser] --> N[nginx]
+  N --> W[app: React files]
+  N --> A1[api1]
+  N --> A2[api2]
+  A1 & A2 --> P[(Postgres: bids, prices, winners, payments)]
+  A1 <--> R[(Redis: live messages, locks, job queue)]
+  A2 <--> R
+  A1 & A2 -.-> G[Gemini: words only]
+  K[worker] --> P
+  K <--> R
+  K --> M[Mailpit: test inbox]
+  K -.-> S[Stripe test mode, optional]
 ```
-browser -> nginx :80 -> app (React files)
-                     -> api1 / api2 (take turns) -> Postgres (bids, prices, winners)
-                                                 -> Redis (passes live updates between api1 and api2)
-worker: charges winners and sends emails -> Postgres (what to do), Redis (job queue), Mailpit (inbox)
-migrate: creates tables and demo data once, before the APIs start
-```
+
+- **nginx** takes turns between two identical API servers, and uses the other one if one stops.
+- **Postgres** decides everything important: the order of bids, prices, end times and winners.
+- **Redis** passes live updates between the two servers. Bids stay correct without it.
+- **worker** charges winners and sends emails after an auction.
+- **migrate** (not shown) creates tables and demo data once, before the servers start.
+
+| Folder | Contents |
+|---|---|
+| `app/` | Web app for sellers, bidders and admins (React, Vite, TypeScript) |
+| `backend/` | API, bid engine, AI, fraud detection, worker, bots and tests (Node 20, TypeScript, Express, Socket.IO) |
+| `automation/` | What happens after an auction |
+| `nginx/`, `results/` | Load balancer settings, and saved test results |
 
 ## Bidding rules
 
@@ -163,10 +200,27 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 
 ## See it work
 
+Every feature, step by step. The demo has three live and three upcoming auctions. In an auction you made yourself, choose a length of 1 minute to see the end quickly.
+
 **Two people, two servers**
 1. Open http://localhost and log in as Bidder. Open http://127.0.0.1 in another tab and log in as Bidder 2. (Two addresses, so each tab keeps its own login.)
 2. Open the same auction in both. "Clock and connection (dev)" at the bottom shows which server each tab uses. If both show the same one, reload one tab.
 3. Set a max bid in one tab and bid in the other. Both update at once.
+
+**Schedule an auction**
+1. Log in as Seller and press "New auction". Fill in the title, starting price and, if you like, a hidden reserve price.
+2. Set a start time, or leave it empty to start now. Choose a length, for example 2 minutes, and publish.
+3. Log in as Bidder. The auction is under upcoming or live auctions, and moves by itself when it starts.
+
+**Two secret max bids**
+1. In two tabs, as Bidder and Bidder 2, open the same auction.
+2. Set a max bid of $500 above the price in the first tab, and $800 above it in the second.
+3. The second bidder leads, at one step above the first bidder's max, not at their own max. The history marks the automatic bids.
+
+**A late bid and the reserve price**
+1. As Seller, publish an auction of 1 minute with a starting price of $100 and a reserve price of $300.
+2. As Bidder, bid $100 when less than 30 seconds are left. The countdown goes back to 30 seconds.
+3. Let it end. It is not sold, because the reserve was not met.
 
 **A wrong device clock**
 1. Add `?clockOffset=120000` to the address, or press "+2 min" in the dev panel.
@@ -189,14 +243,22 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 3. Log in as Admin. Within a few seconds there is an alert: same browser as the seller, and a new account.
 4. Click the bidder's name to see the history. "Suspend account" removes the bid, and "Allow again" undoes the suspension.
 
+**Cancel a bid**
+1. Bid as Bidder, then higher as Bidder 2.
+2. Log in as Admin, open the auction, and click Bidder 2's name (Ben) in the bid history.
+3. Press "Cancel bids" next to the auction, then "Yes".
+4. The price and the leader are worked out again, and every open screen changes at once.
+
+**A card before the first bid**
+1. Log in as Bidder 3, who has no card, and try to bid. The app asks for a card.
+2. Open "Payments", choose the card that works, and bid again.
+
 **A declined card and the next bidder**
 1. Log in as Bidder 2. On "Payments", choose the card that is declined.
 2. Log in as Seller and publish an auction with a length of 1 minute.
 3. Bid as Bidder, then higher as Bidder 2, and wait for the end.
 4. Log in as Bidder and open "Payments". There is an offer at your own highest bid. Accept it, and it is paid in a few seconds.
 5. Open http://localhost:8025 to see every email, and "Sales" as Seller to see the fee and payout.
-
-**A short auction:** log in as Seller, press "New auction", leave the start time empty and set the length to 1 minute.
 
 ## Bots
 
@@ -206,7 +268,7 @@ With the app running and at least one auction live, 20 bots join the live auctio
 docker compose run --rm tools npm run -s bots
 ```
 
-Add options after `--`, for example:
+They stop when the price passes their limits. The command keeps showing the price until the auction ends, so press Ctrl+C to leave earlier. Add options after `--`, for example:
 
 ```bash
 docker compose run --rm tools npm run -s bots -- --bots 30 --max 500-3000 --interval 300-1500 --snipe 20
@@ -265,7 +327,20 @@ Other options: `--honest 40 --seed 101`. The same seed plays the same auctions. 
 
 Most missed shills bid only once or twice, or also bid normally elsewhere to hide. These shills are simulated by us, so real fraud will be harder to find.
 
+## Known limits
+
+- **Real Stripe is not tested yet.** The code for it is there and tested with a fake Stripe client. The demo uses pretend cards.
+- **Fraud results come from cheats that we simulated.** Real ones will hide better.
+- **One laptop.** The load test proves that bids are correct, not how fast a real deployment would be.
+- **One Postgres and one Redis.** The API servers are doubled, the databases are not.
+- **An email can arrive twice** if the worker stops exactly between sending it and saving that.
+- **Late bids stop adding time 5 minutes after the planned end.** At the very last second of that, sniping is possible again.
+- **Free AI limits.** When they are reached, the auctioneer uses ready-made lines and the seller fills in the listing by hand.
+- **Demo security.** Demo passwords are public and there is no sign-up page. Set your own `JWT_SECRET` and `POSTGRES_PASSWORD` for anything beyond your own machine.
+
 ## Commands
+
+If you have Node on your machine, `npm test`, `npm run bots`, `npm run loadtest` and `npm run fraud-test` are short forms of the Docker commands in this file.
 
 See both servers answer in turn:
 
