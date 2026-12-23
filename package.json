@@ -1,0 +1,10 @@
+{
+  "name": "bidpulse",
+  "private": true,
+  "description": "Shortcuts for the commands in the README. Everything runs in Docker.",
+  "scripts": {
+    "test": "docker compose run --rm --build test && docker compose run --rm --build test-app",
+    "bots": "docker compose run --rm tools npm run -s bots --",
+    "loadtest": "docker compose run --rm tools npm run -s loadtest --"
+  }
+}

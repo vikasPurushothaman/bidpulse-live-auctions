@@ -83,3 +83,13 @@
 
 ## Bids over HTTP, not the socket
 - **Choice:** HTTP gives each bid a clear answer. The browser retries a failed request with the same `bidId`, so it counts once.
+
+## Load test: our own script
+- **Options:** k6, or our own TypeScript script.
+- **Choice:** our own. k6 measures speed well, but we also need to compare every answer with the database and work out the winner again.
+- **Independent check:** `tools/replay.ts` calculates price and winner without using the bid engine's code, so one bug cannot hide in both. The checks have their own tests, which feed them wrong data and expect a FAIL.
+- **Trade-off:** test auctions get a shorter late-bid limit (15 seconds, not 5 minutes), otherwise every run would last the full 5 extra minutes. Bidders and app share one machine.
+
+## Where the limit is
+- Bids on one auction wait in line for its row lock, so one busy auction cannot be made faster by adding API servers. In the test, answer time rose from 12 ms at 130 bids a second to 287 ms at 515.
+- Different auctions do not wait for each other. If one auction needed more, the next step would be to refuse clearly too-low bids before taking the lock.

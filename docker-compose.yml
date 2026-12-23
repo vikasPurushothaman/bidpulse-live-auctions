@@ -105,5 +105,18 @@ services:
     build: { context: ./app, target: build }
     command: ["npm", "test"]
 
+  # Bots and the load test. They bid through nginx, like a browser does.
+  tools:
+    profiles: ["tools"]
+    image: bidpulse-backend
+    user: root # so it can write to ./results on Linux too
+    environment:
+      <<: *backend-env
+      API_URL: http://nginx
+      LOG_LEVEL: warn
+    volumes: ["./results:/srv/results"]
+    depends_on:
+      nginx: { condition: service_started }
+
 volumes:
   pgdata:

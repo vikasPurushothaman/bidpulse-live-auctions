@@ -1,7 +1,7 @@
 # BidPulse: AI-powered live auction house
 
 Sellers list items, bidders compete live, and AI helps with listings, commentary and fraud checks.
-**Status:** Phase 2 (live bidding with seller and bidder screens). Load test and AI arrive in later phases.
+**Status:** Phase 3 (live bidding, bots and a load test). AI features arrive in later phases.
 
 ## Start
 
@@ -84,6 +84,51 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 2. The countdown still matches the other tab. The panel also shows what it would say without the correction.
 
 **A short auction:** log in as Seller, press "New auction", leave the start time empty and set the length to 1 minute.
+
+## Bots
+
+With the app running and at least one auction live, 20 bots join the live auction that ends first:
+
+```bash
+docker compose run --rm tools npm run -s bots
+```
+
+Add options after `--`, for example:
+
+```bash
+docker compose run --rm tools npm run -s bots -- --bots 30 --max 500-3000 --interval 300-1500 --snipe 20
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--auction` | ends first | Auction id (the last part of the auction page address) |
+| `--bots` | 20 | How many bots |
+| `--max` | 500-5000 | The most each bot will pay, in dollars (random in this range) |
+| `--interval` | 500-3000 | Thinking time between bids, in milliseconds |
+| `--snipe` | 10 | % of bots that wait for the last 5 seconds |
+| `--proxy` | 20 | % of bots that set one max bid instead |
+
+## Load test
+
+200 bidders with live connections bid on one auction, through nginx, on both servers. It takes about 80 seconds, checks its own results and exits with an error if any check fails.
+
+```bash
+docker compose run --rm tools npm run -s loadtest
+```
+
+Options: `--bidders 200 --duration 60 --overtime 15 --interval 500-2500 --proxy 10`. One bid in 20 is sent twice at the same moment, and everyone bids once more around the final second.
+
+**Measured on one Mac laptop** (full report in [results/loadtest.json](results/loadtest.json)):
+
+| Run | Bids sent | Per second | Accepted | Lost | Answer time p50 / p95 / p99 |
+|---|---|---|---|---|---|
+| Normal: 200 bidders | 9,592 | 130 | 3,711 | 0 | 12 / 30 / 198 ms |
+| As fast as possible (`--duration 20 --overtime 5 --interval 20-100`) | 12,490 | 515 | 121 | 0 | 287 / 406 / 733 ms |
+| `api2` killed for 5 seconds during the auction | 4,436 | 129 | 1,497 | 0 | 14 / 36 / 112 ms |
+
+All 10 checks passed in each run: no lost, repeated, late or too-low bids, one correct winner, the correct final price, and the same result on all 200 screens.
+Most other bids were "too low", because the price moved while they were on the way. That is a correct answer, not an error.
+Everything shares one laptop, so these numbers show that bids are correct, not how fast a real deployment would be.
 
 ## Commands
 

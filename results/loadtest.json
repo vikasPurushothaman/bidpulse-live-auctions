@@ -1,0 +1,84 @@
+{
+  "pass": true,
+  "ranAt": "2026-12-23T07:43:52.461Z",
+  "bidders": 200,
+  "seconds": 74,
+  "connections": {
+    "api2": 104,
+    "api1": 96
+  },
+  "bidsSent": 9592,
+  "bidsPerSecond": 130,
+  "sentTwice": 464,
+  "answers": {
+    "accepted": 3711,
+    "bid_too_low": 5834,
+    "auction_closed": 47
+  },
+  "handledBy": {
+    "api2": 4798,
+    "api1": 4794
+  },
+  "maxBidsSet": 20,
+  "savedManualBids": 3711,
+  "savedAutomaticBids": 251,
+  "finalPrice": "$1,955,093",
+  "answerTimeMs": {
+    "p50": 12,
+    "p95": 30,
+    "p99": 198,
+    "max": 391
+  },
+  "checks": [
+    {
+      "name": "No lost bids",
+      "pass": true,
+      "detail": "3711 accepted, 3711 found in the database"
+    },
+    {
+      "name": "No bids from nowhere",
+      "pass": true,
+      "detail": "0 saved bids that were refused or never sent"
+    },
+    {
+      "name": "No bid counted twice",
+      "pass": true,
+      "detail": "0 repeated bid ids"
+    },
+    {
+      "name": "Every bid got an answer",
+      "pass": true,
+      "detail": "0 without an answer"
+    },
+    {
+      "name": "No bid accepted after the end",
+      "pass": true,
+      "detail": "0 late bids saved"
+    },
+    {
+      "name": "Every accepted bid was high enough",
+      "pass": true,
+      "detail": "3731 bids and max bids replayed"
+    },
+    {
+      "name": "Exactly one winner, and the right one",
+      "pass": true,
+      "detail": "same winner as the separate replay"
+    },
+    {
+      "name": "Correct final price",
+      "pass": true,
+      "detail": "saved 195509300, replay 195509300 (cents)"
+    },
+    {
+      "name": "Every screen saw the same result, once",
+      "pass": true,
+      "detail": "200 of 200 screens"
+    },
+    {
+      "name": "Both servers did real work",
+      "pass": true,
+      "detail": "api1: 4794, api2: 4798"
+    }
+  ]
+}

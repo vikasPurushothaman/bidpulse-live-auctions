@@ -17,6 +17,11 @@ const isUp = (check: Promise<unknown>) =>
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  // Shows which server answered. The load test uses it to prove that both servers did work.
+  app.use((_req, res, next) => {
+    res.setHeader('X-Instance', config.INSTANCE_NAME);
+    next();
+  });
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/health' } }));
   app.use(express.json({ limit: '100kb' }));
 
