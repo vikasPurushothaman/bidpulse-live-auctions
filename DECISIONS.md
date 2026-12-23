@@ -173,3 +173,14 @@
 
 ## Pretend cards without Stripe
 - A reviewer can try every step without an account. The rest of the code does not know the difference, because both give the same answers: paid, declined, or try again.
+
+## What I would change at real scale
+- **Database:** managed Postgres with a standby copy that takes over. Everything depends on it.
+- **Very busy auctions:** first refuse clearly too-low bids before taking the row lock. If that is not enough, give each busy auction one queue with one worker. I would measure before doing this, because it adds a lot of complexity.
+- **Servers:** more API servers in more than one data centre, with nginx replaced by the cloud's load balancer.
+- **Photos:** cloud storage with a CDN, so our servers do not send every picture.
+- **Live messages:** split Redis by auction when one Redis is not enough for all rooms.
+- **Fraud:** collect the admin's decisions as real examples, tune the points with them, and try machine learning once there are enough.
+- **Security:** httpOnly cookies, short-lived tokens, rate limits per user, and secrets in a secret manager.
+- **Watching the system:** dashboards and alarms for answer time, waiting jobs, failed payments and the time bids wait for a lock.
+- **Payments:** Stripe webhooks, so we also hear about changes that happen later, such as refunds and disputes.
