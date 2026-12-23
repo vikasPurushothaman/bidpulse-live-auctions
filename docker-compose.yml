@@ -1,0 +1,99 @@
+name: bidpulse
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgres://auction:auction@postgres:5432/auction
+  REDIS_URL: redis://redis:6379
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me}
+  JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-43200}
+
+x-api: &api
+  image: bidpulse-backend
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+  restart: unless-stopped
+
+services:
+  # Postgres and Redis stay inside the Docker network, so they never clash with ones on your machine.
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: auction
+      POSTGRES_PASSWORD: auction
+      POSTGRES_DB: auction
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      # -h makes it wait for the real server, not the temporary one used on first start.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U auction"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["${MAILPIT_PORT:-8025}:8025"]
+    restart: unless-stopped
+
+  # Creates tables and demo data once, then exits.
+  migrate:
+    build: ./backend
+    image: bidpulse-backend
+    command: ["node", "dist/setup.js"]
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api1:
+    <<: *api
+    environment: { <<: *backend-env, INSTANCE_NAME: api1 }
+
+  api2:
+    <<: *api
+    environment: { <<: *backend-env, INSTANCE_NAME: api2 }
+
+  app:
+    build: ./app
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.28-alpine
+    ports: ["${HTTP_PORT:-80}:80"]
+    volumes: ["./nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on:
+      api1: { condition: service_healthy }
+      api2: { condition: service_healthy }
+      app: { condition: service_started }
+    restart: unless-stopped
+
+  # Only runs when asked: docker compose run --rm --build test
+  test:
+    profiles: ["test"]
+    build: { context: ./backend, target: build }
+    command: ["npm", "test"]
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgres://auction:auction@postgres:5432/auction_test
+      INSTANCE_NAME: api-test
+      LOG_LEVEL: silent
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+volumes:
+  pgdata:
