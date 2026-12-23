@@ -1,7 +1,7 @@
 # BidPulse: AI-powered live auction house
 
 Sellers list items, bidders compete live, and AI helps with listings, commentary and fraud checks.
-**Status:** Phase 1 (bid engine, API only). Live screens and AI arrive in later phases.
+**Status:** Phase 2 (live bidding with seller and bidder screens). Load test and AI arrive in later phases.
 
 ## Start
 
@@ -30,7 +30,8 @@ The login page has one-click buttons. The password for every account is `demo123
 
 ```
 browser -> nginx :80 -> app (React files)
-                     -> api1 / api2 (take turns) -> Postgres, Redis
+                     -> api1 / api2 (take turns) -> Postgres (bids, prices, winners)
+                                                 -> Redis (passes live updates between api1 and api2)
 migrate: creates tables and demo data once, before the APIs start
 ```
 
@@ -50,13 +51,39 @@ Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Mo
 
 | Call | Who | What |
 |---|---|---|
-| `GET /api/auctions?status=live` | all | List auctions |
+| `GET /api/auctions?status=live` | all | List auctions. `mine=selling` or `mine=bidding` shows only yours |
 | `POST /api/auctions` | seller | Create an auction, with `durationSeconds` from 10 seconds to 30 days |
-| `GET /api/auctions/:id` | all | Price, leader, next lowest bid, end time |
+| `PUT /api/auctions/:id` | seller | Change an auction before it starts |
+| `GET /api/auctions/:id` | all | Price, leader, next lowest bid, end time and bids |
 | `GET /api/auctions/:id/bids` | all | Bid history, newest first |
 | `POST /api/auctions/:id/bids` | bidder | Bid: `{ "bidId": "<uuid>", "amount": 15000 }`. Send the same `bidId` when retrying |
 | `PUT /api/auctions/:id/max-bid` | bidder | Set or raise a max bid: `{ "amount": 50000 }` |
 | `POST /api/auctions/:id/bids/:bidRowId/cancel` | admin | Cancel a bid in a live auction |
+
+## Live events (Socket.IO)
+
+Connect with `auth: { token }`, then send `auction:join` with an auction id, or `lobby:join` for lists.
+
+| Event | When |
+|---|---|
+| `price:update` | Anything public changed. Holds the full live state and a `version` number |
+| `bid:accepted` | New bids were saved, including automatic ones |
+| `bid:cancelled` | An admin cancelled bids |
+| `auction:extended` | A late bid moved the end time |
+| `auction:closed` | The auction ended, with the result |
+
+## See it work
+
+**Two people, two servers**
+1. Open http://localhost and log in as Bidder. Open http://127.0.0.1 in another tab and log in as Bidder 2. (Two addresses, so each tab keeps its own login.)
+2. Open the same auction in both. "Clock and connection (dev)" at the bottom shows which server each tab uses. If both show the same one, reload one tab.
+3. Set a max bid in one tab and bid in the other. Both update at once.
+
+**A wrong device clock**
+1. Add `?clockOffset=120000` to the address, or press "+2 min" in the dev panel.
+2. The countdown still matches the other tab. The panel also shows what it would say without the correction.
+
+**A short auction:** log in as Seller, press "New auction", leave the start time empty and set the length to 1 minute.
 
 ## Commands
 
@@ -70,6 +97,12 @@ Run the backend tests (they use a separate `auction_test` database):
 
 ```bash
 docker compose run --rm --build test
+```
+
+Run the web app's clock tests:
+
+```bash
+docker compose run --rm --build test-app
 ```
 
 Start again with fresh demo data (this deletes the local database):
