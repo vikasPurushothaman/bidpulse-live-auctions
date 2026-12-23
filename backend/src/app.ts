@@ -1,5 +1,6 @@
 import express from 'express';
 import { pinoHttp } from 'pino-http';
+import { auctionsRouter } from './auctions.js';
 import { authRouter } from './auth.js';
 import { config } from './config.js';
 import { pool } from './db.js';
@@ -28,6 +29,7 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/auctions', auctionsRouter);
 
   app.use(notFound);
   app.use(errorHandler);

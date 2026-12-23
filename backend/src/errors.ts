@@ -32,6 +32,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(err.status).json({ error: { code: 'bad_request', message: 'Invalid request body' } });
     return;
   }
+  // Postgres gave up waiting for a row lock.
+  if (err?.code === '55P03') {
+    res.status(503).json({ error: { code: 'busy', message: 'This auction is very busy. Please try again.' } });
+    return;
+  }
   logger.error({ err }, 'unhandled error');
   res.status(500).json({ error: { code: 'internal', message: 'Something went wrong' } });
 };

@@ -16,8 +16,6 @@ const login = (email: string, password = DEMO_PASSWORD) =>
 
 beforeAll(async () => {
   await redis.connect();
-  await migrate(pool);
-  await seed(pool);
 });
 afterAll(async () => {
   await Promise.all([pool.end(), redis.close()]);

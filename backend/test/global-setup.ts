@@ -1,4 +1,6 @@
 import pg from 'pg';
+import { migrate } from '../src/migrate.js';
+import { seed } from '../src/seed.js';
 
 // Tests get their own fresh database, so they never touch the demo data.
 export default async function setup() {
@@ -11,4 +13,9 @@ export default async function setup() {
   await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
   await client.query(`CREATE DATABASE "${name}"`);
   await client.end();
+
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  await migrate(pool);
+  await seed(pool);
+  await pool.end();
 }
