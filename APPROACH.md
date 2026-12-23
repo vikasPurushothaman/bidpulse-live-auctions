@@ -12,7 +12,7 @@ The main parts, and what each one is responsible for:
 - **AI**: writes words only, never decides a price or a winner
 - **After the auction**: payment and emails
 
-One command starts all of it.
+One command starts all of it. The full page, as built: [docs/HLD.md](docs/HLD.md).
 
 ## Step 2: Low-level design (LLD)
 The details that had to be right before building:
@@ -23,6 +23,8 @@ The details that had to be right before building:
 - **Late bids:** extra time in the last 30 seconds, with a limit
 - **Live events:** price, accepted bid, extra time, auctioneer line and auction closed
 - **Countdown:** each browser works out how wrong its clock is and follows the server's time
+
+The full page, as built: [docs/LLD.md](docs/LLD.md).
 
 ## Step 3: The plan
 I turned the design into a plan: the requirements, the tools to use, the working rules, and what "done" means. The riskiest part, the bidding, comes right after the foundation.

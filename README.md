@@ -17,7 +17,7 @@ Sellers list items, bidders compete live, and AI helps with listings, commentary
 | One server killed during the auction | 0 bids lost |
 | Fraud test on new data (8 runs) | 50 of 80 shills caught, 6 false alarms among about 320 honest bidders |
 
-Start with [Start](#start), then [See it work](#see-it-work). The reasons behind each choice are in [DECISIONS.md](DECISIONS.md). How I went from the system design to the phases is in [APPROACH.md](APPROACH.md).
+Start with [Start](#start), then [See it work](#see-it-work). The design is in [docs/HLD.md](docs/HLD.md) (the big picture) and [docs/LLD.md](docs/LLD.md) (the details). The reasons behind each choice are in [DECISIONS.md](DECISIONS.md). How I went from the system design to the phases is in [APPROACH.md](APPROACH.md).
 
 ## Start
 
@@ -81,6 +81,7 @@ flowchart LR
 | `app/` | Web app for sellers, bidders and admins (React, Vite, TypeScript) |
 | `backend/` | API, bid engine, AI, fraud detection, worker, bots and tests (Node 20, TypeScript, Express, Socket.IO) |
 | `automation/` | What happens after an auction |
+| `docs/` | High-level and low-level design |
 | `nginx/`, `results/` | Load balancer settings, and saved test results |
 
 ## Bidding rules
