@@ -1,7 +1,7 @@
 name: bidpulse
 
 x-backend-env: &backend-env
-  DATABASE_URL: postgres://auction:auction@postgres:5432/auction
+  DATABASE_URL: postgres://auction:${POSTGRES_PASSWORD:-auction}@postgres:5432/auction
   REDIS_URL: redis://redis:6379
   LOG_LEVEL: ${LOG_LEVEL:-info}
   JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me}
@@ -29,7 +29,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: auction
-      POSTGRES_PASSWORD: auction
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-auction}
       POSTGRES_DB: auction
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
@@ -93,7 +93,7 @@ services:
     command: ["npm", "test"]
     environment:
       <<: *backend-env
-      DATABASE_URL: postgres://auction:auction@postgres:5432/auction_test
+      DATABASE_URL: postgres://auction:${POSTGRES_PASSWORD:-auction}@postgres:5432/auction_test
       INSTANCE_NAME: api-test
       LOG_LEVEL: silent
     depends_on:
