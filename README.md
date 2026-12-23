@@ -1,7 +1,7 @@
 # BidPulse: AI-powered live auction house
 
 Sellers list items, bidders compete live, and AI helps with listings, commentary and fraud checks.
-**Status:** Phase 5 (live bidding, load test, AI listing assistant and AI auctioneer). Fraud checks arrive in the next phase.
+**Status:** Phase 6 (live bidding, load test, AI listing assistant, AI auctioneer and fraud detection). Payments arrive in the next phase.
 
 ## Start
 
@@ -76,6 +76,26 @@ A live commentator in the auction room: new bids, extra time, "Going once" (15 s
 
 It speaks about bids at most every 4 seconds per auction, and uses at most 10 AI lines a minute in total, to stay inside free limits. Change this in `.env`.
 
+## Fraud detection
+
+It looks for shill bidders: people who bid only to push the price up for the seller. The check runs in the background after bids are saved, at most every 5 seconds per auction. Each clue gives points, and 50 points make an alert for the admin:
+
+| Clue | Points |
+|---|---|
+| Same browser as the seller | 45 |
+| Same network as the seller | 25 |
+| Bids mostly on one seller's items (3 or more auctions) | 25, or 30 from 4 auctions |
+| Stops close to the secret reserve price, more than once | 25 |
+| Pushes the price up but rarely wins | 20 |
+| Pushes another bidder's secret max bid and stops just under it | 15 |
+| Same browser / network as another bidder in the auction | 15 / 10 |
+| Account less than 7 days old | 10 |
+| Many of the smallest possible raises | 10 |
+
+No single clue is enough, and nothing happens automatically. The admin sees every reason, looks at the bidder's history, and can cancel bids or suspend the account. Suspending also removes that person's bids from live auctions. Finished sales are not changed.
+
+Browsers and networks are saved only as a keyed hash. Private addresses are ignored, so on your own machine only the browser clue can appear.
+
 ## API
 
 Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Money is in whole cents.
@@ -95,6 +115,11 @@ Every call needs `Authorization: Bearer <token>` from `POST /api/auth/login`. Mo
 | `POST /api/listing/draft` | seller | AI draft from `{ "photos": ["<name>"] }` |
 | `POST /api/listing/price` | seller | Price suggestion from `title`, `category`, `condition`, and optional `brand` and `details` |
 | `POST /api/auctions/:id/bids/:bidRowId/cancel` | admin | Cancel a bid in a live auction |
+| `GET /api/admin/alerts?status=open` | admin | Fraud alerts: `open`, `confirmed` or `dismissed` |
+| `PUT /api/admin/alerts/:id` | admin | Decide: `{ "status": "confirmed" }` |
+| `GET /api/admin/users/:id` | admin | Bidding history, alerts, and accounts with the same browser or network |
+| `POST /api/admin/auctions/:id/bidders/:userId/cancel-bids` | admin | Cancel all bids of one person in a live auction |
+| `POST /api/admin/users/:id/suspend` and `/reinstate` | admin | Suspend an account, or allow it again |
 
 ## Live events (Socket.IO)
 
@@ -130,6 +155,12 @@ Connect with `auth: { token }`, then send `auction:join` with an auction id, or 
 1. Log in as Seller and publish an auction with a length of 1 minute.
 2. Run a few slow bots: `docker compose run --rm tools npm run -s bots -- --bots 4 --max 300-900 --interval 4000-7000 --snipe 0`
 3. Watch the "Auctioneer" box. With an AI key, some lines have an "AI" label.
+
+**A fraud alert**
+1. Log in as Seller, publish an auction, and log out.
+2. In the same browser, log in as Bidder and bid on it. The browser is now linked to both accounts.
+3. Log in as Admin. Within a few seconds there is an alert: same browser as the seller, and a new account.
+4. Click the bidder's name to see the history. "Suspend account" removes the bid, and "Allow again" undoes the suspension.
 
 **A short auction:** log in as Seller, press "New auction", leave the start time empty and set the length to 1 minute.
 
@@ -177,6 +208,28 @@ Options: `--bidders 200 --duration 60 --overtime 15 --interval 500-2500 --proxy 
 All 10 checks passed in each run: no lost, repeated, late or too-low bids, one correct winner, the correct final price, and the same result on all 200 screens.
 Most other bids were "too low", because the price moved while they were on the way. That is a correct answer, not an error.
 Everything shares one laptop, so these numbers show that bids are correct, not how fast a real deployment would be.
+
+## Fraud test
+
+Plays 30 auctions with 40 honest bidders and 10 hidden shills, using the real bidding code. The detector sees only the database. Who the shills are is written to a separate file and compared at the end. It takes a few seconds, and the alerts then appear on the admin screen.
+
+```bash
+docker compose run --rm tools npm run -s fraud-test -- --auctions 30 --shills 10
+```
+
+Other options: `--honest 40 --seed 101`. The same seed plays the same auctions. Each run replaces the data of the last run.
+
+**Measured:** the points were chosen with seeds 1 to 8. Then 8 new seeds (101 to 108) were measured once:
+
+| | Seed 101 ([results/fraud.json](results/fraud.json)) | All 8 new seeds |
+|---|---|---|
+| Caught | 7 of 10 | 50 of 80 |
+| False alarms | 1 | 6 (of about 320 honest bidders) |
+| Precision | 87.5% | 89% |
+| Recall | 70% | 62.5% |
+| Shills who bid in 3 or more of their seller's auctions | 7 of 8 | 50 of 64 (78%) |
+
+Most missed shills bid only once or twice, or also bid normally elsewhere to hide. These shills are simulated by us, so real fraud will be harder to find.
 
 ## Commands
 

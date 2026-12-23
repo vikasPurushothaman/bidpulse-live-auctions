@@ -131,3 +131,23 @@
 - The auctioneer runs after the bid is saved, and nobody waits for it. Free AI services answered in 1 to 20 seconds in our tests, so a line has 3 seconds, and then the ready-made one is used.
 - If the price changes while the AI is writing, its line is thrown away.
 - After an error such as "too many requests", all rooms use ready-made lines for 30 seconds.
+
+## Fraud: points and reasons, not machine learning
+- **Options:** machine learning, an AI model, or fixed clues with points.
+- **Choice:** clues with points. We have no real fraud data to learn from, and an admin must see why someone was flagged. AI is not used here at all.
+- **A person decides.** The system never suspends anyone by itself, because an innocent person can look strange. A decided alert is never reopened by the system.
+- **Trade-off:** a shill who knows the rules can avoid them.
+
+## The alert limit: precision before recall
+- Measured on seeds 1 to 8: a limit of 50 gave 100% precision and 57% recall. A limit of 45 gave 87% and 66%.
+- **Choice:** 50. Accusing an honest customer costs more than missing a shill for one more auction. A shill who continues collects more clues.
+- **Measured fairly:** on seeds that were not used for choosing, precision fell from 100% to 89%. That is the number to believe.
+
+## Suspending someone who is bidding right now
+- **Problem:** a bid could be checked just before the suspension and saved just after it, and then stay.
+- **Choice:** while a bid is being saved, it holds a shared lock on the bidder's row. The suspension waits for it, and then removes the bid too. A test forces this exact timing.
+- Finished sales are not changed. Undoing a sale is a decision about money, not a button.
+
+## Browser and network as clues
+- A random id is kept in the browser, and the network address comes from nginx. Only a keyed hash of each is saved.
+- **Trade-off:** clearing the browser or using another network hides the link. Families share both, so linked bidders give few points.
